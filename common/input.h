@@ -1,0 +1,286 @@
+#ifndef __jam1_input_h_defined
+#define __jam1_input_h_defined
+#pragma once
+
+enum InputEvent: u8 {
+	IE_CURSOR_MOVE,
+	IE_KEY_DOWN,
+	IE_KEY_UP,
+	IE_MOUSE_DOWN,
+	IE_MOUSE_UP,
+	IE_JOYSTICK,
+	IE_TOUCH
+};
+
+struct CursorMoveEvent
+{
+	u16 screen_x;
+	u16 screen_y;
+};
+
+enum PhysicalKeyboard : u8
+{
+	// Function row
+	PK_ESCAPE,
+	PK_F1,
+	PK_F2,
+	PK_F3,
+	PK_F4,
+	PK_F5,
+	PK_F6,
+	PK_F7,
+	PK_F8,
+	PK_F9,
+	PK_F10,
+	PK_F11,
+	PK_F12,
+	PK_PRINT,
+	PK_SCROLL,
+	PK_PAUSE,
+
+	// Digit row
+	PK_ROW_BEFORE, // US: ~/°/…, DE: ^/°
+	PK_ROW_1,
+	PK_ROW_2,
+	PK_ROW_3,
+	PK_ROW_4,
+	PK_ROW_5,
+	PK_ROW_6,
+	PK_ROW_7,
+	PK_ROW_8,
+	PK_ROW_9,
+	PK_ROW_0,
+	PK_ROW_X_1, // US: dash/underscore, DE: ß/?
+	PK_ROW_X_2, // US: =/+, DE: ´
+	PK_BACKSPACE,
+
+	// Upper letter row
+	PK_TAB,
+	PK_LETTERS0_1,  // Q
+	PK_LETTERS0_2,  // W
+	PK_LETTERS0_3,  // E
+	PK_LETTERS0_4,  // R
+	PK_LETTERS0_5,  // T
+	PK_LETTERS0_6,  // Y/Z
+	PK_LETTERS0_7,  // U
+	PK_LETTERS0_8,  // I
+	PK_LETTERS0_9,  // O
+	PK_LETTERS0_10, // P
+	PK_LETTERS0_11, // [/Ü
+	PK_LETTERS0_12, // ]/+
+
+	// Middle letter row
+	PK_CAPSLOCK,
+	PK_LETTERS1_1, // A
+	PK_LETTERS1_2, // S
+	PK_LETTERS1_3, // D
+	PK_LETTERS1_4, // F
+	PK_LETTERS1_5, // G
+	PK_LETTERS1_6, // H
+	PK_LETTERS1_7, // J
+	PK_LETTERS1_8, // K
+	PK_LETTERS1_9, // L
+	PK_LETTERS1_10, // ;/Ö
+	PK_LETTERS1_11, // '/Ä
+	PK_LETTERS1_12, // DE: #, US: "\"
+	PK_RETURN,
+
+	// Lower letter row
+	PK_SHIFT_LEFT,
+	PK_LETTERS2_INTL_BEFORE, // DE: <
+	PK_LETTERS2_1,  // Z/Y
+	PK_LETTERS2_2,  // X
+	PK_LETTERS2_3,  // C
+	PK_LETTERS2_4,  // V
+	PK_LETTERS2_5,  // B
+	PK_LETTERS2_6,  // N
+	PK_LETTERS2_7,  // M
+	PK_LETTERS2_8,  // ,
+	PK_LETTERS2_9,  // .
+	PK_LETTERS2_10, // US: /, DE: -
+	PK_SHIFT_RIGHT,
+
+	// Control row
+	PK_CTRL_LEFT,
+	PK_META_LEFT,
+	PK_ALT_LEFT,
+	PK_SPACE,
+	PK_ALT_GR,
+	PK_META_RIGHT,
+	PK_CONTEXT,
+	PK_CTRL_RIGHT,
+
+	// Control block
+	PK_INSERT,
+	PK_HOME,
+	PK_PAGE_UP,
+	PK_DELETE,
+	PK_END,
+	PK_PAGE_DOWN,
+
+	PK_UP,
+	PK_LEFT,
+	PK_DOWN,
+	PK_RIGHT,
+
+	// Num block
+	PK_NUM_LOCK,
+	PK_NUM_0,
+	PK_NUM_1,
+	PK_NUM_2,
+	PK_NUM_3,
+	PK_NUM_4,
+	PK_NUM_5,
+	PK_NUM_6,
+	PK_NUM_7,
+	PK_NUM_8,
+	PK_NUM_9,
+	PK_NUM_ADD,
+	PK_NUM_SUB,
+	PK_NUM_MUL,
+	PK_NUM_DIV,
+	PK_NUM_EQUAL,
+	PK_NUM_ENTER,
+	PK_NUM_DECIMAL
+};
+
+enum {
+	LK_US_BACKTICK = PK_ROW_BEFORE,
+	LK_US_DASH     = PK_ROW_X_1,
+	LK_US_EQUAL    = PK_ROW_X_2,
+	LK_US_Q = PK_LETTERS0_1,
+	LK_US_W = PK_LETTERS0_2,
+	LK_US_E = PK_LETTERS0_3,
+	LK_US_R = PK_LETTERS0_4,
+	LK_US_T = PK_LETTERS0_5,
+	LK_US_Y = PK_LETTERS0_6,
+	LK_US_U = PK_LETTERS0_7,
+	LK_US_I = PK_LETTERS0_8,
+	LK_US_O = PK_LETTERS0_9,
+	LK_US_P = PK_LETTERS0_10,
+	LK_US_BRACKET_OPEN  = PK_LETTERS0_11,
+	LK_US_BRACKET_CLOSE = PK_LETTERS0_12,
+
+	LK_US_A = PK_LETTERS1_1,
+	LK_US_S = PK_LETTERS1_2,
+	LK_US_D = PK_LETTERS1_3,
+	LK_US_F = PK_LETTERS1_4,
+	LK_US_G = PK_LETTERS1_5,
+	LK_US_H = PK_LETTERS1_6,
+	LK_US_J = PK_LETTERS1_7,
+	LK_US_K = PK_LETTERS1_8,
+	LK_US_L = PK_LETTERS1_9,
+	LK_US_SEMI_COLON = PK_LETTERS1_10,
+	LK_US_QUOTE      = PK_LETTERS1_11,
+	LK_US_BACKSLASH  = PK_LETTERS1_12,
+
+	LK_US_Z     = PK_LETTERS2_1,
+	LK_US_X     = PK_LETTERS2_2,
+	LK_US_C     = PK_LETTERS2_3,
+	LK_US_V     = PK_LETTERS2_4,
+	LK_US_B     = PK_LETTERS2_5,
+	LK_US_N     = PK_LETTERS2_6,
+	LK_US_M     = PK_LETTERS2_7,
+	LK_US_COMMA = PK_LETTERS2_8,
+	LK_US_DOT   = PK_LETTERS2_9,
+	LK_US_SLASH = PK_LETTERS2_10
+};
+
+enum {
+	LK_DE_CIRCUMFLEX = PK_ROW_BEFORE,
+	LK_DE_SZ         = PK_ROW_X_1,
+	LK_DE_TICK       = PK_ROW_X_2,
+	LK_DE_Q = PK_LETTERS0_1,
+	LK_DE_W = PK_LETTERS0_2,
+	LK_DE_E = PK_LETTERS0_3,
+	LK_DE_R = PK_LETTERS0_4,
+	LK_DE_T = PK_LETTERS0_5,
+	LK_DE_Z = PK_LETTERS0_6,
+	LK_DE_U = PK_LETTERS0_7,
+	LK_DE_I = PK_LETTERS0_8,
+	LK_DE_O = PK_LETTERS0_9,
+	LK_DE_P = PK_LETTERS0_10,
+	LK_DE_UUML = PK_LETTERS0_11,
+	LK_DE_PLUS = PK_LETTERS0_12,
+
+	LK_DE_A = PK_LETTERS1_1,
+	LK_DE_S = PK_LETTERS1_2,
+	LK_DE_D = PK_LETTERS1_3,
+	LK_DE_F = PK_LETTERS1_4,
+	LK_DE_G = PK_LETTERS1_5,
+	LK_DE_H = PK_LETTERS1_6,
+	LK_DE_J = PK_LETTERS1_7,
+	LK_DE_K = PK_LETTERS1_8,
+	LK_DE_L = PK_LETTERS1_9,
+	LK_DE_OUML = PK_LETTERS1_10,
+	LK_DE_AUML = PK_LETTERS1_11,
+	LK_DE_HASH = PK_LETTERS1_12,
+
+	LK_DE_LESS  = PK_LETTERS2_INTL_BEFORE,
+	LK_DE_Y     = PK_LETTERS2_1,
+	LK_DE_X     = PK_LETTERS2_2,
+	LK_DE_C     = PK_LETTERS2_3,
+	LK_DE_V     = PK_LETTERS2_4,
+	LK_DE_B     = PK_LETTERS2_5,
+	LK_DE_N     = PK_LETTERS2_6,
+	LK_DE_M     = PK_LETTERS2_7,
+	LK_DE_COMMA = PK_LETTERS2_8,
+	LK_DE_DOT   = PK_LETTERS2_9,
+	LK_DE_DASH  = PK_LETTERS2_10
+};
+
+
+enum ModifierKeys: u8 {
+	MK_ALT = 0x01,
+	MK_SHIFT = 0x02,
+	MK_CTRL = 0x04,
+	MK_SUPER = 0x08
+};
+
+
+struct KeyEvent
+{
+	enum PhysicalKeyboard key;
+	char letter; // or 0 if not a letter.
+};
+
+enum MouseButton: u8
+{
+	MOUSE_LEFT,
+	MOUSE_RIGHT,
+	MOUSE_MIDDLE,
+	MOUSE_4,
+	MOUSE_5,
+	MOUSE_6,
+	MOUSE_7,
+	MOUSE_8
+};
+
+struct MouseButtonEvent
+{
+	enum MouseButton button;
+	u16 x, y;
+};
+
+struct JoystickEvent {
+	// TODO.
+};
+
+struct TouchEvent {
+	// TODO.
+};
+
+struct InputEventU {
+	enum InputEvent type;
+	union {
+		struct CursorMoveEvent IE_CURSOR_MOVE;
+		struct KeyEvent IE_KEY_DOWN;
+		struct KeyEvent IE_KEY_UP;
+		struct MouseButtonEvent IE_MOUSE_DOWN;
+		struct MouseButtonEvent IE_MOUSE_UP;
+		struct JoystickEvent IE_JOYSTICK;
+		struct TouchEvent IE_TOUCH;
+	};
+};
+
+#endif

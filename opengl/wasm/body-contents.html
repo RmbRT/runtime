@@ -1,0 +1,51 @@
+<canvas id="game" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; width: 100vw; height: 100vh; image-rendering: pixelated;"></canvas>
+
+<script>
+	// Repaint and resize the canvas when the window size changes.
+	window.addEventListener("resize", async() => {
+		wasmApp = await wasmApp;
+		wasmApp.clean = false;
+		wasmApp.needs_resize = true;
+		wasmApp.repaint();
+	});
+
+	wasmApp.then(app => app.repaint());
+
+	(() => {
+		const canvas = document.getElementById("game");
+		canvas.width = window.innerWidth;
+		canvas.height = window.innerHeight;
+
+		const glOptions = {
+			"alpha": true,
+			"depth": true,
+			"stencil": false,
+			"desynchronised": true,
+			"antialias": true,
+			"failIfMajorPerformanceCaveat": true,
+			"powerPreference": "default",
+			"premultipliedAlpha": true,
+			"preserveDrawingBuffer": false,
+			"xrCompatible": false
+		};
+		let gl = canvas.getContext("webgl2", glOptions);
+		if(!gl)
+		{
+			console.warn("WebGL: failed to create WebGL2 context");
+			gl = canvas.getContext("webgl", glOptions);
+		} else { console.info("Using WebGL 2"); }
+		if(!gl)
+		{
+			console.warn("WebGL: failed to create context, retrying without MSAA");
+			glOptions.antialias = false;
+			gl = canvas.getContext("webgl", glOptions);
+		}
+		if(!gl)
+		{
+			alert("failed to create WebGL context");
+			return;
+		}
+
+		bindings.extensions.activate_context(gl);
+	})();
+</script>

@@ -1,0 +1,95 @@
+#ifndef __wasm_h_defined
+#define __wasm_h_defined
+#pragma once
+
+#define RMBRT_RUNTIME_WASM 1
+
+#ifndef IMPORT_MODULE_NAME
+#define IMPORT_MODULE_NAME "env"
+#endif
+
+typedef signed char i8; typedef unsigned char u8;
+typedef int i32; typedef unsigned int u32;
+typedef short i16; typedef unsigned short u16;
+typedef long long i64; typedef unsigned long long u64;
+
+static_assert(sizeof(i64) == 8);
+static_assert(sizeof(i32) == 4);
+static_assert(sizeof(i16) == 2);
+static_assert(sizeof(i8) == 1);
+static_assert(sizeof(u64) == 8);
+static_assert(sizeof(u32) == 4);
+static_assert(sizeof(u16) == 2);
+static_assert(sizeof(u8) == 1);
+static_assert(sizeof(void *) == 4);
+
+
+#ifndef CACHELINE
+/// Cacheline size. 64 on almost all devices. Overwrite with -DCACHELINE=...
+#define CACHELINE 64u
+#endif
+
+#define SIMD 16u
+
+#ifndef CORE_COUNT
+#define CORE_COUNT 4u
+#endif
+
+#define CACHELINED alignas(CACHELINE)
+#define SIMDED     alignas(SIMD)
+
+
+#ifdef __cplusplus
+#define EXPORT __attribute__((visibility("default"))) extern "C"
+#define IMPORT __attribute__((import_module(IMPORT_MODULE_NAME))) extern "C"
+#else
+#define EXPORT __attribute__((visibility("default")))
+#define IMPORT __attribute__((import_module(IMPORT_MODULE_NAME))) extern
+#endif
+
+#define EXPORT_GLOBAL(type, name) \
+	type name; \
+	EXPORT type volatile *_get_##type##_##name() { return &name; }
+#define EXPORT_GLOBAL_AS(orig_name, export_name) \
+EXPORT void volatile *_get_##u8##_##export_name() { return &orig_name; }
+
+#define EXPORT_GLOBAL_ARRAY(type, name, size) \
+	type name[size]; \
+	EXPORT type volatile *_get_##type##array_##name() { return name; } \
+	EXPORT u32 _count_##name() { return size; }
+
+#define EXPORT_GLOBAL_ARRAY_AS(type, orig_name, export_name) \
+	EXPORT type volatile *_get_##type##array_##export_name() { return orig_name; } \
+	EXPORT u32 _count_##export_name() { return _Countof(orig_name); }
+
+#define _Countof(x) (sizeof(x) / sizeof((x)[0]))
+
+#ifndef NULL
+#define NULL 0
+#endif
+
+static inline void memcpy(
+	void * __restrict dst,
+	void const * __restrict src,
+	unsigned count)
+{
+	__builtin_memcpy(dst, src, count);
+}
+
+static inline void memset(
+	void * __restrict dst,
+	u8 byte,
+	unsigned count)
+{
+	__builtin_memset(dst, byte, count);
+}
+
+static inline void memmove(
+	void * dst,
+	void * src,
+	unsigned count)
+{
+	__builtin_memmove(dst, src, count);
+}
+
+#endif
