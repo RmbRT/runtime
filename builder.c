@@ -81,7 +81,7 @@ int main(int argc, char * argv[], char * envv[])
 	{
 print_usage:
 		FILE * o = stderr;
-		fprintf(o, "usage: %s <mode> <target> <src folder>#<proj name> <dep...>\n", argv[0]);
+		fprintf(o, "usage: %s <mode> <target> <src folder>#<proj name> <dep#name...>\n", argv[0]);
 		fputs("\t<mode>: what kind of application you want.\n", o);
 		for(unsigned i = 0; i <= AppMode_LAST; i++)
 			fprintf(o, "\t\t\"%s\" - %s.\n", mode_names[i].name, mode_names[i].desc);
@@ -90,7 +90,8 @@ print_usage:
 			fprintf(o, "\t\t\"%s\" - %s\n", target_names[i].name, target_names[i].desc);
 		fputs("\t<src folder>: .c and .cpp files location.\n", o);
 		fputs("\t#<proj name>: the name of the project. This is optional.\n", o);
-		fputs("\t<dep...>: additional folders of source files to include.\n", o);
+		fputs("\t<dep#name...>: additional folders of source files to include.\n"
+			"\t\tAccessible via #include <name/...>. #name is optional.\n", o);
 		exit(1);
 	}
 	char const * mode_arg = argv[1];

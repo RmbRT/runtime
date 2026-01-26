@@ -5,7 +5,7 @@ Crossplatform code runtime and build system.
 ## Usage
 
 ```
-./build <mode> <target> <src folder>#<proj name> <dep...>
+./build <mode> <target> <src folder>#<proj name> <dep#name...>
 	<mode>: what kind of application you want.
 		"headless" - a barebones application.
 		"opengl" - an OpenGL application.
@@ -14,7 +14,8 @@ Crossplatform code runtime and build system.
 		"native" - native application
 	<src folder>: .c and .cpp files location.
 	#<proj name>: the name of the project. This is optional.
-	<dep...>: additional folders of source files to include.
+	<dep#name...>: additional folders of source files to include.
+		Accessible via #include <name/...>. #name is optional.
 ```
 
 Currently only supports C/C++ code and only wasm as a target.
