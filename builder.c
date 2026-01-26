@@ -5,6 +5,7 @@
 #include <assert.h>
 #include <unistd.h>
 #include <stdarg.h>
+#include <time.h>
 
 #define free(x) free((void *) &(x)[0])
 
@@ -62,7 +63,10 @@ static void compile_project_to_obj(
 	char const * self_exe_actual,
 	char const * project_path,
 	char * obj_files,
-	unsigned * obj_files_len);
+	unsigned * obj_files_len,
+	unsigned depc,
+	char const * const* depv,
+	char const * const * depnv);
 static void link_obj_files(enum BuildTarget target, char const * obj_files, char const * project_path, char const * proj_name);
 static void package_executable(
 	enum BuildTarget target,
@@ -96,6 +100,7 @@ print_usage:
 
 	int depc = argc - 4;
 	char ** depv = argv+4;
+	char ** depnv = (char **)malloc(sizeof(char *) * depc);
 
 	enum BuildTarget target;
 	enum AppMode mode;
@@ -147,11 +152,16 @@ found_mode:
 		mode_names[mode].desc,
 		target_names[target].desc);
 
+	char const * real_src = realpath(src, NULL);
+
 	// fix up dependency names
 	for(int i = 0; i < depc; i++)
 	{
 		char * dep = depv[i];
+		dep = strtok(dep, "#");
 		int dep_len = strlen(dep);
+
+		depnv[i] = strtok(NULL, ":");
 		if(dep[dep_len-1] == '/')
 		{
 			if(dep_len == 1)
@@ -161,6 +171,13 @@ found_mode:
 			}
 			dep[--dep_len] = 0;
 		}
+		if(!depnv[i])
+			for(int j = dep_len; j--;)
+				if(dep[j] == '/')
+				{
+					depnv[i] = &dep[j];
+					break;
+				}
 	}
 
 
@@ -273,11 +290,11 @@ found_mode:
 	char const * src_files = find_files(src);
 
 	// main project.
-	compile_project_to_obj(target, mode, self_exe_actual, src, obj_files, &obj_files_len);
+	compile_project_to_obj(target, mode, self_exe_actual, src, obj_files, &obj_files_len, depc, (char const * const *)depv, (char const * const *)depnv);
 
-	// dependencies
+	// compile dependencies
 	for(int i = 0; i < depc; i++)
-		compile_project_to_obj(target, mode, self_exe_actual, depv[i], obj_files, &obj_files_len);
+		compile_project_to_obj(target, mode, self_exe_actual, depv[i], obj_files, &obj_files_len, 0, NULL, NULL);
 
 	// assemble the final project.
 	link_obj_files(target, obj_files, src, proj_name);
@@ -361,7 +378,8 @@ static void compile_c_to_obj(
 	char const * src_dir,
 	char const * out_dir,
 	char const * src_file_rel,
-	char const * self_exe_actual)
+	char const * self_exe_actual,
+	char const * dep_folder)
 {
 	enum { CMD_SIZE = 16 * 1024 * 1024 };
 	char * cmd = (char *)malloc(CMD_SIZE);
@@ -381,10 +399,11 @@ static void compile_c_to_obj(
 		snprintf(cmd, CMD_SIZE,
 			CCOMPILER
 			" " CLANG_WASM_ARGS
-			" -I %.*s/common -I%.*s/%s -I%.*s/%s -c %s/%s.c -o %s/%s.o",
+			" -I %.*s/common -I%.*s/%s -I%.*s/%s %s%s -c %s/%s.c -o %s/%s.o",
 			parent_dir(self_exe_actual), self_exe_actual,
 			parent_dir(self_exe_actual), self_exe_actual, target_names[target].name,
 			parent_dir(self_exe_actual), self_exe_actual, mode_names[mode].name,
+			dep_folder ? "-I" : "", dep_folder ? dep_folder : "",
 			src_dir,
 			src_file_rel,
 			out_dir, src_file_rel);
@@ -411,7 +430,8 @@ static void compile_cpp_to_obj(
 	char const * src_dir,
 	char const * out_dir,
 	char const * src_file_rel,
-	char const * self_exe_actual)
+	char const * self_exe_actual,
+	char const * dep_folder)
 {
 	enum { CMD_SIZE = 16 * 1024 * 1024 };
 	char * cmd = (char *)malloc(CMD_SIZE);
@@ -430,10 +450,11 @@ static void compile_cpp_to_obj(
 		snprintf(cmd, CMD_SIZE,
 			CXXCOMPILER
 			" " CLANG_WASM_ARGS
-			" -I %.*s/common -I%.*s/%s -I%.*s/%s -c %s/%s.cpp -o %s/%s.o",
+			" -I %.*s/common -I%.*s/%s -I%.*s/%s %s%s -c %s/%s.cpp -o %s/%s.o",
 			parent_dir(self_exe_actual), self_exe_actual,
 			parent_dir(self_exe_actual), self_exe_actual, target_names[target].name,
 			parent_dir(self_exe_actual), self_exe_actual, mode_names[mode].name,
+			dep_folder ? "-I" : "", dep_folder ? dep_folder : "",
 			src_dir,
 			src_file_rel,
 			out_dir, src_file_rel);
@@ -535,7 +556,8 @@ static void compile_runtime_module_to_obj(
 			src,
 			out,
 			c_file_rel,
-			self_exe_actual
+			self_exe_actual,
+			NULL
 		);
 
 		*obj_files_len += sprintf(
@@ -556,7 +578,8 @@ static void compile_runtime_module_to_obj(
 			src,
 			out,
 			cpp_file_rel,
-			src // include path
+			src, // include path
+			NULL
 		);
 		*obj_files_len += sprintf(
 			&obj_files[*obj_files_len],
@@ -577,10 +600,51 @@ static void compile_project_to_obj(
 	char const * self_exe_actual, // location of the builder exe.
 	char const * project_path, // main folder of the project sources.
 	char * obj_files, // start of the list of .o files.
-	unsigned * obj_files_len) // current length of the .o file list.
+	unsigned * obj_files_len, // current length of the .o file list.
+	unsigned depc, // dependencies (for include)
+	char const * const * depv,
+	char const * const * depnv)
 {
 	char const * src = realpath(project_path, NULL);
 	int src_len = strlen(src);
+
+	srand(time(NULL));
+	char dep_folder[128];
+	snprintf(dep_folder, sizeof(dep_folder),
+		"/tmp/.rmbrt-runtime/dep-folder/%p%d", src, rand());
+
+	if(depc)
+	{
+
+		char * buffer = (char *)malloc(4096);
+		snprintf(buffer, 4096,
+			"mkdir -p %s", dep_folder);
+		if((system(buffer) != 0))
+		{
+			fprintf(stderr, "[PROJ] Failed to create dependency link folder\n");
+			exit(1);
+		}
+
+		for(int i = 0; i < depc; i++)
+		{
+			char const * dep_real = realpath(depv[i], NULL);
+			if(!dep_real)
+			{
+				fprintf(stderr, "[PROJ] unresolvable dependency path %s (%s)\n", depv[i], depnv[i]);
+				exit(1);
+			}
+			snprintf(buffer, 4096,
+				"ln -s %s %s/%s",
+				dep_real, dep_folder, depnv[i]);
+			free(dep_real);
+
+			if((system(buffer) != 0))
+			{
+				fprintf(stderr, "[PROJ] unable to create dependency alias for %s (%s)\n", depv[i], depnv[i]);
+				exit(1);
+			}
+		}
+	}
 
 	printf("[PROJ] %s/ (%s %s)\n", project_path, mode_names[mode].name, target_names[target].name);
 
@@ -606,7 +670,8 @@ static void compile_project_to_obj(
 			src,
 			out,
 			c_file_rel,
-			self_exe_actual
+			self_exe_actual,
+			dep_folder
 		);
 
 		*obj_files_len += sprintf(
@@ -627,7 +692,8 @@ static void compile_project_to_obj(
 			src,
 			out,
 			cpp_file_rel,
-			self_exe_actual
+			self_exe_actual,
+			dep_folder
 		);
 		*obj_files_len += sprintf(
 			&obj_files[*obj_files_len],
