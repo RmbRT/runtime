@@ -35,7 +35,13 @@ const syscalls = {
 		window.setTimeout(() => this.__wasm_on_timer(handlerFn, v1, v2), ms);
 	},
 
-	on_input_event(e) { }
+	on_input_event(e) { },
+
+	set_window_title(txt, len)
+	{
+		const msg = (new TextDecoder()).decode(this.memory_span(txt, len));
+		document.title = msg;
+	}
 };
 
 const extensions = {
@@ -51,6 +57,9 @@ const extensions = {
 		const calls = [
 			"activeTexture",
 			"generateMipmap",
+			"enable", "disable", "isEnabled",
+			"scissor", "blendFunc", "blendFuncSeparate", "blendEquation", "blendColor",
+			"colorMask",
 			"clearColor", "clear", "viewport", "drawArrays", "drawElements",
 			"flush", "finish",
 			"enableVertexAttribArray", "disableVertexAttribArray",
@@ -408,7 +417,7 @@ const extensions = {
 
 			const glUniform4 = gl["uniform4"+type].bind(gl);
 			sys["glUniform4"+type] = function(slot, v0, v1, v2, v3) {
-				glUniform1(activeShaderUniforms[slot], v0, v1, v2, v3);
+				glUniform4(activeShaderUniforms[slot], v0, v1, v2, v3);
 			};
 		}
 		for(let _dim = 1; _dim <= 4; _dim++)
@@ -473,9 +482,38 @@ const extensions = {
 		};
 	},
 
-	repaint() {
+	schedule_repaint() {
+		if(this.scheduled) return;
+
+		this.scheduled = true;
+		window.requestAnimationFrame(() => {
+			this.scheduled = false;
+			this._repaint();
+		});
+	},
+
+	on_tab_visibility(hidden)
+	{
+		// if we are intending to render, but the tab becomes hidden, we inform the next frame (whenever it happens) that it was delayed.
+		if(hidden)
+			if(this.scheduled)
+				this._was_inactive_tab = true;
+	},
+
+	_repaint(last_frame_end) {
 		if(this.rendering) return;
 		if(this.clean) return;
+		if(this.scheduled) return;
+
+		function fps(ms) {
+			let cfps = 100000 / ms | 0;
+			if(cfps < 10000)
+				return `${cfps / 100 | 0}.${(cfps % 100).toString().padStart(2, '0')}`;
+			else if(cfps < 100000)
+				return `${cfps / 100 | 0}.${((cfps % 100) / 10 | 0).toString().padStart(1, '0')}`;
+			else
+				return `${cfps / 100000 | 0}.${((cfps % 100000) / 10000 | 0).toString().padStart(1, '0')}k`;
+		}
 
 		const c = document.getElementById("game");
 		if(this.needs_resize) {
@@ -484,12 +522,25 @@ const extensions = {
 			this.needs_resize = false;
 		}
 
+		
+		let now = performance.now();
+
+		let dt_ms = now - this._last_render_start;
+		this._last_render_start = now;
+
+		// if we were delayed because inactive tab, ignore skipped time.
+		if(this._was_inactive_tab)
+		{
+			this._was_inactive_tab = false;
+			dt_ms = now - last_frame_end;
+		}
+
 		this.rendering = true;
-		this.clean = this.on_frame(c.width, c.height);
+		this.clean = this.on_frame(c.width, c.height, dt_ms * 1000 | 0); // dt_us
 		this.rendering = false;
 
-		if(!this.clean)
-			window.requestAnimationFrame(() => this.repaint());
+
+		if(!this.clean) this.schedule_repaint();
 	}
 };
 

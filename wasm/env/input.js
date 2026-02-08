@@ -273,7 +273,6 @@ const inputKeyMap = {};
 
 	function modifiers(e)
 	{
-		console.log(e);
 		let alt = e.altKey ? 0x01 : 0;
 		let shift = e.shiftKey ? 0x02 : 0;
 		let ctrl = e.ctrlKey ? 0x04 : 0;
@@ -281,7 +280,7 @@ const inputKeyMap = {};
 		return alt | shift | ctrl | sup3r;
 	}
 
-	wasmApp.then(wasmApp => window.addEventListener("keydown", (e) => {
+	wasmApp.then(wasmApp => { if(wasmApp.on_keydown) window.addEventListener("keydown", (e) => {
 		if(e.code in inputKeyMap)
 		{
 			let ch = (e.key.length == 1) ? e.key.charCodeAt(0) : 0;
@@ -291,9 +290,9 @@ const inputKeyMap = {};
 		} else {
 			console.error(`PRESSED unmapped key ${e.code} (${e.key})`);
 		}
-	}));
+	}); });
 
-	wasmApp.then(wasmApp => window.addEventListener("keyup", (e) => {
+	wasmApp.then(wasmApp => { if(wasmApp.on_keyup) window.addEventListener("keyup", (e) => {
 		if(e.code in inputKeyMap)
 		{
 			let mods = modifiers(e);
@@ -303,5 +302,9 @@ const inputKeyMap = {};
 		} else {
 			console.error(`RELEASED unmapped key ${e.code} (${e.key})`);
 		}
-	}));
+	}); });
+
+	wasmApp.then(wasmApp => { if(wasmApp.on_mouse_press) document.addEventListener("mousedown", (e) => {
+		wasmApp.on_mouse_press(e.button, e.offsetX, e.offsetY, modifiers(e));
+	}); });
 })();

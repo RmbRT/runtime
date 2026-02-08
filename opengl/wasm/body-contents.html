@@ -6,10 +6,15 @@
 		wasmApp = await wasmApp;
 		wasmApp.clean = false;
 		wasmApp.needs_resize = true;
-		wasmApp.repaint();
+		wasmApp.schedule_repaint();
 	});
 
-	wasmApp.then(app => app.repaint());
+	// Handle hidden tabs properly.
+	wasmApp.then(app =>
+		document.addEventListener("visibilitychange", () =>
+			app.on_tab_visibility(document.hidden)));
+
+	wasmApp.then(app => app.schedule_repaint());
 
 	(() => {
 		const canvas = document.getElementById("game");
@@ -17,14 +22,14 @@
 		canvas.height = window.innerHeight;
 
 		const glOptions = {
-			"alpha": true,
+			"alpha": true, // allocate 32 bits per fb pixel
 			"depth": true,
 			"stencil": false,
 			"desynchronised": true,
 			"antialias": true,
 			"failIfMajorPerformanceCaveat": true,
 			"powerPreference": "default",
-			"premultipliedAlpha": true,
+			"premultipliedAlpha": true, // for faster compositing. Multiplies the alpha value into the colour values.
 			"preserveDrawingBuffer": false,
 			"xrCompatible": false
 		};

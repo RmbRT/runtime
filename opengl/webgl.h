@@ -1,3 +1,5 @@
+#ifndef __webgl_h_defined
+#define __webgl_h_defined
 
 typedef i32 GLint, GLsizei;
 typedef u32 GLuint, GLenum, GLHandle, GLsize;
@@ -166,6 +168,42 @@ enum GLVertexType {
 	VXT_UNSIGNED_INT_2_10_10_10_REV_SCALED, GLVertexType_LAST = VXT_UNSIGNED_INT_2_10_10_10_REV_SCALED
 };
 
+// glEnable/Disable
+enum GLFeature : GLenum
+{
+	GL_BLEND = 0x0BE2,
+	GL_DEPTH_TEST = 0x0B71,
+	GL_CULL_FACE = 0x0B44,
+	GL_SCISSOR_TEST = 0x0C11,
+	GL_STENCIL_TEST = 0x0B90
+};
+
+enum GLBlendFunc : GLenum
+{
+	GL_ZERO = 0,
+	GL_ONE = 1,
+	GL_SRC_COLOR = 0x0300,
+	GL_ONE_MINUS_SRC_COLOR = 0x0301,
+	GL_SRC_ALPHA = 0x0302,
+	GL_ONE_MINUS_SRC_ALPHA = 0x0303,
+	GL_DST_ALPHA = 0x0304,
+	GL_ONE_MINUS_DST_ALPHA = 0x0305,
+	GL_DST_COLOR = 0x0306,
+	GL_ONE_MINUS_DST_COLOR = 0x0307,
+	GL_SRC_ALPHA_SATURATE = 0x0308,
+	GL_CONSTANT_COLOR = 0x8001,
+	GL_ONE_MINUS_CONSTANT_COLOR = 0x8002,
+	GL_CONSTANT_ALPHA = 0x8003,
+	GL_ONE_MINUS_CONSTANT_ALPHA = 0x8004
+};
+
+enum GLBlendEquation : GLenum
+{
+	GL_FUNC_ADD = 0x8006,
+	GL_FUNC_SUBTRACT = 0x800A,
+	GL_FUNC_REVERSE_SUBTRACT = 0x800B
+};
+
 struct GLVertexTypeDesc {
 	char const * name;
 	i8 size; // positive: component size. negative: overall / packed size.
@@ -261,23 +299,37 @@ struct GLMatrix2f
 };
 
 
+IMPORT void glColorMask(bool, bool, bool, bool);
 IMPORT void glClearColor(float r, float g, float b, float a);
 IMPORT void glClear(GLenum);
 IMPORT void glViewport(i32 x, i32 y, u32 w, u32 h);
+IMPORT void glScissor(GLint x, GLint y, GLsizei w, GLsizei h);
 IMPORT void glCreateBuffers(GLHandle * handles, u32 count);
 IMPORT void glFinish();
+IMPORT void glFlush();
 
 IMPORT GLHandle glCompileShaderProgram(
 	char const * vertex_src, u32 vertex_len,
 	char const * fragment_src, u32 fragment_len,
-	char const ** vertex_attrs, u32 * vertex_attr_locs, u32 vertex_attr_count,
-	char const ** uniforms, u32 * uniform_locs, u32 uniform_count);
+	char const * const * vertex_attrs, u32 * vertex_attr_locs, u32 vertex_attr_count,
+	char const * const * uniforms, u32 * uniform_locs, u32 uniform_count);
 IMPORT void glUseProgram(GLHandle);
 
 IMPORT void glVertexAttrib1f(u8, float);
 IMPORT void glVertexAttrib2f(u8, float, float);
 IMPORT void glVertexAttrib3f(u8, float, float, float);
 IMPORT void glVertexAttrib4f(u8, float, float, float, float);
+
+IMPORT void glEnable(enum GLFeature);
+IMPORT void glDisable(enum GLFeature);
+IMPORT bool glIsEnabled(enum GLFeature);
+
+IMPORT void glBlendFunc(enum GLBlendFunc, enum GLBlendFunc);
+IMPORT void glBlendFuncSeparate(
+	enum GLBlendFunc, enum GLBlendFunc,
+	enum GLBlendFunc, enum GLBlendFunc);
+IMPORT void glBlendEquation(enum GLBlendEquation);
+IMPORT void glBlendColor(float, float, float, float);
 
 IMPORT void glEnableVertexAttribArray(GLuint);
 IMPORT void glDisableVertexAttribArray(GLuint);
@@ -390,3 +442,5 @@ IMPORT void glUniformMatrix3fv(u32 slot, struct GLMatrix3f const *);
 IMPORT void glUniformMatrix4fv(u32 slot, union GLMatrix4f const *);
 
 IMPORT void glTexParameteri(enum GLTexture target, GLenum name, GLint value);
+
+#endif

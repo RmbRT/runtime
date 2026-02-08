@@ -63,17 +63,21 @@ EXPORT void volatile *_get_##u8##_##export_name() { return &orig_name; }
 	EXPORT u32 _count_##export_name() { return _Countof(orig_name); }
 
 #define _Countof(x) (sizeof(x) / sizeof((x)[0]))
+#define _Offsetof(type,field) ((u64)&((type *)0)->field)
 
 #ifndef NULL
-#define NULL 0
+#define NULL nullptr
+#else
+#error NULL already defined
 #endif
 
-static inline void memcpy(
+static inline unsigned memcpy(
 	void * __restrict dst,
 	void const * __restrict src,
 	unsigned count)
 {
 	__builtin_memcpy(dst, src, count);
+	return count;
 }
 
 static inline void memset(
@@ -86,7 +90,7 @@ static inline void memset(
 
 static inline void memmove(
 	void * dst,
-	void * src,
+	void const * src,
 	unsigned count)
 {
 	__builtin_memmove(dst, src, count);
