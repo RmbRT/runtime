@@ -814,6 +814,75 @@ static void fhexpipef(FILE * out, char const * format, ...)
 	fclose(in);
 }
 
+static char const b64_table[64] =
+	"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+static inline void encode_b64_triplet(
+	char * write,
+	unsigned char v0, unsigned char v1, unsigned char v2)
+{
+	// Base64 uses big-endian so the bit order is all messed up.
+
+	// 2-7.
+	write[0] = b64_table[v0 >> 2];
+	// 0-1, 4-7.
+	write[1] = b64_table[((v0 & 3) << 4) | (v1>>4)];
+	// 0-3, 6-7.
+	write[2] = b64_table[((v1 & 15) << 2) | (v2>>6)];
+	// 0-5.
+	write[3] = b64_table[v2 & 63];
+}
+
+static void fb64pipef(FILE * out, char const * format, ...)
+{
+	va_list ap;
+	va_start(ap, format);
+
+	char path[PATH_MAX];
+	vsprintf(path, format, ap);
+
+	FILE * in = fopen(path, "r");
+	if(!in)
+	{
+		fprintf(stderr, "unable to open file for piping: %s\n", path);
+		exit(1);
+	}
+
+	enum { BUFFER_SIZE = 1024 };
+	char read[3 * BUFFER_SIZE];
+	char dst[4 * BUFFER_SIZE];
+
+
+	unsigned overhang = 0;
+	while(!feof(in))
+	{
+		unsigned count = fread(read+overhang, 1, BUFFER_SIZE, in);
+		unsigned triplets = (count + overhang) / 3;
+		overhang = (count + overhang) % 3;
+
+		for(unsigned i = 0; i<triplets; i++)
+			encode_b64_triplet(&dst[4*i], read[3*i], read[3*i+1], read[3*i+2]);
+		fwrite(dst, 4, triplets, out);
+
+		// copy overhang over to the next iteration.
+		for(unsigned i = 0; i < overhang; i++)
+			read[i] = read[triplets * 3 + i];
+	}
+
+	// final iteration, if needed.
+	if(overhang)
+	{
+		read[overhang] = 0;
+		read[overhang+1] = 0;
+		encode_b64_triplet(dst, read[0], read[1], read[2]);
+		dst[1+overhang] = '=';
+		dst[2+overhang] = '=';
+		fwrite(dst, 4, 1, out);
+	}
+
+	fclose(in);
+}
+
 static void package_executable(
 	enum BuildTarget target,
 	enum AppMode mode,
@@ -854,8 +923,8 @@ static void package_executable(
 "		var createWasmApp;\n"
 "		var wasmApp = new Promise((accept) => { createWasmApp = accept; });\n"
 "		wasmApp.then(app => app.on_start());\n"
-"		const wasm_hex_string = \"", html);
-		fhexpipef(html, "/tmp/.rmbrt-runtime/wasm/proj/%s/%s.wasm", src_abs, proj_name);
+"		const wasm_b64_string = \"", html);
+		fb64pipef(html, "/tmp/.rmbrt-runtime/wasm/proj/%s/%s.wasm", src_abs, proj_name);
 		fputs("\";\n", html);
 		fpipef(html, "%.*s/wasm/wasm.js",
 			parent_dir(self_exe_actual), self_exe_actual);
@@ -881,7 +950,7 @@ static void package_executable(
 				parent_dir(self_exe_actual), self_exe_actual);
 		} break;
 		}
-		fputs("\n\t<script>\n\t\t createWasmApp(new Wasm(Uint8Array.fromHex(wasm_hex_string), bindings));\n\t</script>\n", html);
+		fputs("\n\t<script>\n\t\t createWasmApp(new Wasm(Uint8Array.fromBase64(wasm_b64_string), bindings));\n\t</script>\n", html);
 		fputs(
 "</body>\n"
 "</html>\n", html);
