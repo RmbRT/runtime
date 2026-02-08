@@ -76,8 +76,8 @@ void * resize_region_in_place(
 
 /** A callback function that can properly relocate data during a resizing operation. */
 typedef void (*region_relocation_fn_t)(
-	void * src,
 	void * dst,
+	void const * src,
 	u32 size);
 
 /** Resizes a region, potentially relocating it.
@@ -100,6 +100,7 @@ void * resize_region(
 	i32 new_start,
 	region_relocation_fn_t relocator);
 
+// TODO: we probably want to add alignment and size as parameters for more efficient freeing.
 void free_region(void const *);
 
 

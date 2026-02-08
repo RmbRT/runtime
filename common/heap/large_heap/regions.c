@@ -6,11 +6,10 @@ static inline int bucket_full(struct RegionBucket const * b) {
 }
 
 // Find a hole that fits the required size and alignment, return it, and delete it.
-int find_hole(
+struct RegionEntry * find_hole(
 	struct Regions * const this,
 	u32 required_size,
-	u32 alignment,
-	struct RegionEntry ** found
+	u32 alignment
 )
 {
 #if DEBUG
@@ -42,20 +41,16 @@ int find_hole(
 			addr_t mem_end = it->region.address + it->region.size;
 			addr_t start = (it->region.address + alignment) & ~alignment;
 			if(start + required_size <= mem_end)
-			{
-				*found = it;
-				return 1;
-			}
+				return it;
 		}
 	}
 
-	return 0;
+	return NULL;
 }
 
-int regions_find_containing(
+struct RegionEntry * regions_find_containing(
 	struct Regions * const this,
-	addr_t addr,
-	struct RegionEntry * found)
+	addr_t addr)
 {
 	for(struct RegionBucket * b = this->first_bucket; b; b = b->next)
 	{
@@ -64,8 +59,21 @@ int regions_find_containing(
 
 		struct RegionEntry * end = &b->values[b->start + b->size + 1];
 
+		for(struct RegionEntry * it = &b->values[b->start]; it != end; it++)
+		{
+			if((addr_t) addr - it->region.address < it->region.size)
+			{
+				return it;
+			}
+		}
+#if 0
+		// TODO: this code assumes ordered region entries per bucket, but they are not ordered.
 		if(end->region.address + end->region.size <= addr)
+		{
+			if(found)
+				panic("VIOLATION");
 			continue;
+		}
 
 		for(struct RegionEntry * it = &b->values[b->start]; it != end; it++)
 		{
@@ -75,13 +83,12 @@ int regions_find_containing(
 				if(it->region.address + it->region.size >= addr)
 					panic("invalid address: not in any memory region");
 #endif
-				*found = *it;
-
-				return 1;
+				return it;
 			}
 		}
+#endif
 	}
-	return 0;
+	return NULL;
 }
 
 
@@ -164,11 +171,11 @@ struct RegionEntry * next_region(struct RegionEntry * src)
 
 void assert_unlinked(struct RegionEntry * it);
 
-struct RegionEntryLink * regions_insert_at(
-	struct RegionEntryLink const * location,
-	struct Region const * region)
+struct RegionEntryLink * regions_try_insert_at(
+	struct RegionEntryLink const location,
+	struct Region const region)
 {
-	struct RegionBucket * const b = location->bucket;
+	struct RegionBucket * const b = location.bucket;
 
 	if(bucket_full(b))
 		return NULL;
@@ -184,7 +191,7 @@ struct RegionEntryLink * regions_insert_at(
 
 	struct RegionEntryLink link = {
 		.bucket = b,
-		.index = location->index
+		.index = location.index
 	};
 
 	struct RegionEntry * elem = &b->values[link.index];
@@ -228,7 +235,7 @@ struct RegionEntryLink * regions_insert_at(
 
 	// Insert the element.
 	*elem = (struct RegionEntry) {
-		.region = *region,
+		.region = region,
 		.link = link
 	};
 #if DEBUG
@@ -240,10 +247,9 @@ struct RegionEntryLink * regions_insert_at(
 
 void print_linked(struct RegionEntry * it);
 
-int regions_insert(
+struct RegionEntryLink * regions_try_insert(
 	struct Regions * this,
-	struct Region const * entry,
-	struct RegionEntryLink * insertion_place)
+	struct Region const entry)
 {
 #if RELEASE
 	panic("todo: binary search, index");
@@ -255,19 +261,15 @@ int regions_insert(
 		struct RegionEntry * end = &b->values[b->start + b->size];
 		struct RegionEntry * start = &b->values[b->start];
 		const u32 start_i = b->start;
+		// TODO: skip buckets that can be categorically excluded due to their sorted nature.
 	for(u32 i = 0; &start[i] != end; i++)
-		if(start[i].region.address > entry->address)
+		if(start[i].region.address > entry.address)
 		{
 			// found region to insert before.
-			*insertion_place = (struct RegionEntryLink) {
+			return regions_try_insert_at((struct RegionEntryLink){
 				.bucket = b,
 				.index = i + start_i
-			};
-			struct RegionEntryLink * inserted;
-			inserted = regions_insert_at(insertion_place, entry);
-			if(inserted)
-				*insertion_place = *inserted;
-			return inserted != NULL;
+			}, entry);
 		}
 #if DEBUG
 		else if(start->region.address == entry->address)
@@ -278,17 +280,15 @@ int regions_insert(
 			panic("region with that address already exists!");
 		}
 #endif
+		// TODO: check what happens if a bucket has a hole at the front, or spare capacity at the end, but we did not insert before.
+			// NOTE: Ideally, we would try to cluster buckets so that they do not have overlapping regions / span minimal total regions so that finding the right bucket is easier.
+		// TODO: bucket prefetching also.
 	}
 
 	// none found: insert at the end.
 	struct RegionBucket * b = this->last_bucket;
-	*insertion_place = (struct RegionEntryLink) {
+	return regions_try_insert_at((struct RegionEntryLink) {
 		.bucket = b,
 		.index = b->start + b->size
-	};
-	struct RegionEntryLink * inserted;
-	inserted = regions_insert_at(insertion_place, entry);
-	if(inserted)
-		*insertion_place = *inserted;
-	return inserted != NULL;
+	}, entry);
 }

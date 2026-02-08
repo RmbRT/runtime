@@ -4,12 +4,12 @@
 
 #include "../env.h"
 
-void puts_flush(char const *);
-
 struct LargeHeap {
 	CACHELINED
 	struct Regions full_layout;
 	struct Regions holes;
+
+	// Currently probably slow. Prefer secondary allocation methods. Does not have any protection for bookkeeping data, but the bookkeeping data is kept separate from the allocations.
 
 	// TODO: categorise holes based on size and link them separately for better performance.
 	// TODO: do we also need a separate tracking of allocations? Maybe for realloc iterations?
@@ -24,8 +24,6 @@ static CACHELINED struct LargeHeap s_heap;
 
 
 #define SBRK(type, count) (type *) sbrk(sizeof(type) * count, alignof(type))
-#define countof(x) (sizeof(x) / sizeof(*(x)))
-
 
 
 void print_linked(struct RegionEntry * it)
@@ -112,14 +110,14 @@ static void split_bucket_at(
 #endif
 }
 
-static struct RegionEntry * split_and_insert(
+static struct RegionEntry * split_and_insert_at(
 	struct Regions * this,
-	struct RegionEntryLink const * where,
-	struct Region const * region)
+	struct RegionEntryLink const where,
+	struct Region const region)
 {
 	struct RegionEntry e = {
-		.region = *region,
-		.link = *where
+		.region = region,
+		.link = where
 	};
 
 	struct RegionBucket * extension = add_bucket_after(this, e.link.bucket);
@@ -139,37 +137,56 @@ static struct RegionEntry * split_and_insert(
 	return dst;
 }
 
-static struct RegionEntryLink * insert_at(
+static struct RegionEntry * split_and_insert(
 	struct Regions * this,
-	struct Region const * region,
-	struct RegionEntryLink const * location)
+	struct Region const region)
 {
-	struct RegionEntryLink insertion_place;
+	return split_and_insert_at(
+		this,
+		(struct RegionEntryLink) {
+			.bucket = this->last_bucket,
+			.index = this->last_bucket->start + this->last_bucket->size
+		},
+		region);
+}
 
-	if(location)
+static struct RegionEntryLink * do_insert(
+	struct Regions * this,
+	struct Region const region)
+{
 	{
-		struct RegionEntryLink * link = regions_insert_at(location, region);
-		if(link)
+		struct RegionEntryLink * insertion = regions_try_insert(this, region);
+		if(insertion)
 		{
 #if DEBUG
-			assert_unlinked(&link->bucket->values[link->index]);
+			assert_unlinked(&insertion->bucket->values[insertion->index]);
 #endif
-			return link;
-		}
-		insertion_place = *location;
-	}
-	else
-	{
-		if(regions_insert(this, region, &insertion_place))
-		{
-#if DEBUG
-			assert_unlinked(&insertion_place.bucket->values[insertion_place.index]);
-#endif
-			return &insertion_place.bucket->values[insertion_place.index].link;
+			return &insertion->bucket->values[insertion->index].link;
 		}
 	}
 
-	struct RegionEntry * allocated = split_and_insert(this, &insertion_place, region);
+	struct RegionEntry * allocated = split_and_insert(this, region);
+#if DEBUG
+	assert_unlinked(allocated);
+#endif
+	return &allocated->link;
+}
+
+static struct RegionEntryLink * do_insert_at(
+	struct Regions * this,
+	struct Region const region,
+	struct RegionEntryLink const location)
+{
+	struct RegionEntryLink * link = regions_try_insert_at(location, region);
+	if(link)
+	{
+#if DEBUG
+		assert_unlinked(&link->bucket->values[link->index]);
+#endif
+		return link;
+	}
+
+	struct RegionEntry * allocated = split_and_insert_at(this, location, region);
 #if DEBUG
 	assert_unlinked(allocated);
 #endif
@@ -199,9 +216,9 @@ static struct RegionBucket * add_bucket_after(
 		this->last_bucket = new_bucket;
 
 	// Insert the allocated heap into the global memory map, so that it can benefit from defragmentation etc.
-	struct RegionEntryLink location;
-	if(!regions_insert(&s_heap.full_layout, &new_bucket_region, &location))
-		split_and_insert(&s_heap.full_layout, &location, &new_bucket_region);
+	struct RegionEntryLink * location;
+	if(!(location = regions_try_insert(&s_heap.full_layout, new_bucket_region)))
+		split_and_insert(&s_heap.full_layout, new_bucket_region);
 
 	return new_bucket;
 }
@@ -223,7 +240,7 @@ void * malloc_region(
 
 	struct RegionEntry * found;
 	// TODO: switch to lookup in the hole table instead of full_layout.
-	if(find_hole(&s_heap.holes, size, alignment, &found))
+	if((found = find_hole(&s_heap.holes, size, alignment)))
 	{
 		// Get the full_layout linked entry.
 		struct RegionEntry * live_hole = linked_region(found);
@@ -271,15 +288,15 @@ void * malloc_region(
 		};
 
 		struct RegionEntryLink * next_hole_full_link =
-			insert_at(&s_heap.full_layout,
-				&next_hole,
-				&(struct RegionEntryLink){
+			do_insert_at(&s_heap.full_layout,
+				next_hole,
+				(struct RegionEntryLink){
 					.bucket = hole_link.bucket,
 					.index = hole_link.index+1
 				});
 
 		struct RegionEntryLink * next_hole_holes_link =
-			insert_at(&s_heap.holes, &next_hole, NULL);
+			do_insert(&s_heap.holes, next_hole);
 		struct RegionEntryLink temp = *next_hole_full_link;
 		*next_hole_full_link = *next_hole_holes_link;
 		*next_hole_holes_link = temp;
@@ -315,7 +332,7 @@ void * malloc_region(
 		logint("        .size ", r.size);
 */
 #endif
-		insert_at(&s_heap.full_layout, &r, 0);
+		do_insert(&s_heap.full_layout, r);
 
 		return (void *) r.address;
 	}
@@ -389,7 +406,7 @@ void free_region(void const * addr)
 #endif
 
 			struct RegionEntryLink * insert =
-				insert_at(&s_heap.holes, &merged->region, NULL);
+				do_insert(&s_heap.holes, merged->region);
 
 #if DEBUG
 			assert_unlinked(merged);
@@ -417,28 +434,49 @@ void * resize_region(
 	i32 new_start,
 	region_relocation_fn_t relocator)
 {
-	struct RegionEntry found;
-	if(!regions_find_containing(
-		&s_heap.full_layout,
-		(addr_t) region,
-		&found))
+	if(!region)
+		panic("resize(NULL)");
+	addr_t old_region;
+	unsigned old_size;
 	{
-		panic("region not found");
+		struct RegionEntry const * found = regions_find_containing(
+			&s_heap.full_layout,
+			(addr_t) region);
+
+		if(!found)
+		{
+			logint("region.addr", (addr_t)region);
+			logint("      .new_size", new_size);
+			logint("      .alignment", alignment);
+			logint("      .new_start", new_start);
+			panic("region not found");
+		}
+
+		if(!found->region.used)
+			panic("double free?");
+
+		if(found->region.address != (addr_t)region)
+		{
+			logint("requested region", (addr_t)region);
+			logint("returned region", (addr_t)found->region.address);
+			logint("returned region size", (addr_t)found->region.size);
+			panic("error in find logic");
+		}
+
+		old_region = found->region.address;
+		old_size = found->region.size;
 	}
-
-	if(!found.region.used)
-		panic("double free?");
-
-	addr_t old_region = found.region.address;
-	unsigned old_size = found.region.size;
 
 	unsigned cut_bytes = new_start >= 0 ? new_start : 0;
 	unsigned added_bytes = new_start < 0 ? -new_start : 0;
 
-	// TODO: attempt in-place resizing.
+	// TODO: attempt in-place resizing (looking at surrounding holes) which would not require data relocation.
 
+	// TODO: Free the region first, then allocate new, then call relocator. This way, we have less problems with fragmentation. The new buffer might overlap the old buffer, and the relocator either only has read-only access, or only address-only access to adjust the moved data (we basically want a memmove() here).
+		// TODO: ensure that allocating the new buffer does not corrupt the contents of the old buffer (the heap must not modify any memory that is not already owned by bookkeeping during this operation). If this does not work, we need a combined version of both, or something. For now, we could simply modify some global mutex that forbids touching new memory or something.
 
 	// allocate a new region and relocate the old memory.
+	free_region((void *)old_region);
 	void * new_region = malloc_region(new_size, alignment, NULL, NULL);
 	unsigned relocate_size = old_size > cut_bytes ? old_size - cut_bytes : 0;
 
@@ -446,17 +484,16 @@ void * resize_region(
 	{
 		if(relocator != NULL)
 			relocator(
-				(void *)(old_region + cut_bytes),
 				(void *)((addr_t)new_region + added_bytes),
+				(void const *)(old_region + cut_bytes),
 				relocate_size);
 		else
-			memcpy(
-				(void *)(old_region + cut_bytes),
+			memmove(
 				(void *)((addr_t)new_region + added_bytes),
+				(void const *)(old_region + cut_bytes),
 				relocate_size);
 	}
 
-	free_region((void *)old_region);
 	return new_region;
 }
 

@@ -13,6 +13,11 @@ struct RegionEntryLink {
 	struct RegionBucket * bucket;
 	u16 index;
 };
+struct RegionEntryLinkInsertion
+{
+	bool happened;
+	struct RegionEntryLink insertion;
+};
 
 struct Region {
 	addr_t address;
@@ -30,9 +35,11 @@ struct RegionBucket {
 	CACHELINED
 	u16 start;
 	u16 size;
-	struct RegionBucket * prev;
+	struct RegionBucket * prev; // TODO: check whether it can be removed.
 	struct RegionBucket * next;
+	// TODO: maybe add a min/max address field for faster filtering without touching the values array, or add a secondary accelerator structure that allows for faster filter traversal.
 
+	// Sorted array of regions for faster lookup.
 	struct RegionEntry values[REGION_BUCKET_ENTRIES];
 };
 
@@ -43,24 +50,22 @@ struct Regions {
 
 
 void regions_delete(struct RegionEntry * entry);
-int find_hole(
+struct RegionEntry * find_hole(
 	struct Regions *,
 	u32 size,
-	u32 alignment,
-	struct RegionEntry ** found);
-int regions_find_containing(
+	u32 alignment);
+
+struct RegionEntry * regions_find_containing(
 	struct Regions * const this,
-	addr_t addr,
-	struct RegionEntry * found);
+	addr_t addr);
 
-int regions_insert(
+struct RegionEntryLink * regions_try_insert(
 	struct Regions *,
-	struct Region const * entry,
-	struct RegionEntryLink * insertion);
+	struct Region const entry);
 
-struct RegionEntryLink * regions_insert_at(
-	struct RegionEntryLink const * location,
-	struct Region const * region);
+struct RegionEntryLink * regions_try_insert_at(
+	struct RegionEntryLink const location,
+	struct Region const region);
 
 // currently a no-op.
 static inline struct
