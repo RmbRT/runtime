@@ -16,6 +16,8 @@ void * sbrk(u32 bytes, u32 alignment);
 typedef void (*timer_fn_t)(u64 v0, u64 v1);
 IMPORT void requestTimerMs(u32 ms, timer_fn_t handler, u64 v0, u64 v1);
 
+IMPORT void set_window_title(char const * title, unsigned len);
+
 #ifdef __cplusplus
 }
 #endif

@@ -1,2 +1,2 @@
 all:
-	gcc builder.c -o build
+	gcc builder.c -O2 -o build
