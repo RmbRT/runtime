@@ -17,7 +17,11 @@ enum GLType: GLenum
 	GL_UNSIGNED_SHORT = 0x1403,
 	GL_INT            = 0x1404,
 	GL_UNSIGNED_INT   = 0x1405,
-	GL_FLOAT          = 0x1406
+	GL_FLOAT          = 0x1406,
+	// WebGL 2 packed vertex types.
+	GL_UNSIGNED_INT_2_10_10_10_REV = 0x8368,
+	GL_INT_2_10_10_10_REV          = 0x8D9F,
+	GL_HALF_FLOAT                  = 0x140B
 };
 
 enum GLPrimitive: GLenum
@@ -68,16 +72,20 @@ enum GLTextureFilter: GLenum
 	GL_LINEAR_MIPMAP_NEAREST       = 0x2701,
 	GL_NEAREST_MIPMAP_LINEAR       = 0x2702,
 	GL_LINEAR_MIPMAP_LINEAR        = 0x2703,
+};
+enum GLTextureParam: GLenum {
 	GL_TEXTURE_MAG_FILTER          = 0x2800,
 	GL_TEXTURE_MIN_FILTER          = 0x2801,
 	GL_TEXTURE_WRAP_S              = 0x2802,
 	GL_TEXTURE_WRAP_T              = 0x2803,
+	GL_TEXTURE_BASE_LEVEL          = 0x813C,
+	GL_TEXTURE_MAX_LEVEL           = 0x813D
 };
 
 enum GLTexture: GLenum
 {
 	GL_TEXTURE_2D                  = 0x0DE1,
-	GL_TEXTURE                     = 0x1702, // ???
+	//GL_TEXTURE                     = 0x1702, // ???
 	GL_TEXTURE_CUBE_MAP            = 0x8513,
 	GL_TEXTURE_BINDING_CUBE_MAP    = 0x8514,
 	GL_TEXTURE_CUBE_MAP_POSITIVE_X = 0x8515,
@@ -113,61 +121,6 @@ enum GLPixelType : GLenum {
 	PF_GL_UNSIGNED_SHORT_5_6_5   = 0x8363
 };
 
-enum GLVertexType {
-	VXT_INT8,
-	VXT_UINT8,
-	VXT_INT16,
-	VXT_UINT16,
-	VXT_FLOAT,
-
-	VXT_UINT8_SCALED,
-	VXT_INT8_SCALED,
-	VXT_UINT16_SCALED,
-	VXT_INT16_SCALED,
-
-	VXT_INT8_2D,
-	VXT_UINT8_2D,
-	VXT_INT16_2D,
-	VXT_UINT16_2D,
-	VXT_FLOAT_2D,
-
-	VXT_UINT8_SCALED_2D,
-	VXT_INT8_SCALED_2D,
-	VXT_UINT16_SCALED_2D,
-	VXT_INT16_SCALED_2D,
-
-	VXT_INT8_3D,
-	VXT_UINT8_3D,
-	VXT_INT16_3D,
-	VXT_UINT16_3D,
-	VXT_FLOAT_3D,
-
-	VXT_UINT8_SCALED_3D,
-	VXT_INT8_SCALED_3D,
-	VXT_UINT16_SCALED_3D,
-	VXT_INT16_SCALED_3D,
-
-
-	VXT_INT8_4D,
-	VXT_UINT8_4D,
-	VXT_INT16_4D,
-	VXT_UINT16_4D,
-	VXT_FLOAT_4D,
-
-	VXT_UINT8_SCALED_4D,
-	VXT_INT8_SCALED_4D,
-	VXT_UINT16_SCALED_4D,
-	VXT_INT16_SCALED_4D,
-
-	// WebGl 2 / packed formats
-	VXT_UNSIGNED_INT_10F_11F_11F_REV,
-	VXT_INT_2_10_10_10_REV,
-	VXT_UNSIGNED_INT_2_10_10_10_REV,
-
-	VXT_INT_2_10_10_10_REV_SCALED,
-	VXT_UNSIGNED_INT_2_10_10_10_REV_SCALED, GLVertexType_LAST = VXT_UNSIGNED_INT_2_10_10_10_REV_SCALED
-};
-
 // glEnable/Disable
 enum GLFeature : GLenum
 {
@@ -175,7 +128,8 @@ enum GLFeature : GLenum
 	GL_DEPTH_TEST = 0x0B71,
 	GL_CULL_FACE = 0x0B44,
 	GL_SCISSOR_TEST = 0x0C11,
-	GL_STENCIL_TEST = 0x0B90
+	GL_STENCIL_TEST = 0x0B90,
+	GL_SAMPLE_ALPHA_TO_COVERAGE = 0x809e
 };
 
 enum GLBlendFunc : GLenum
@@ -204,6 +158,34 @@ enum GLBlendEquation : GLenum
 	GL_FUNC_REVERSE_SUBTRACT = 0x800B
 };
 
+enum GLDepthOrStencilFunc : GLenum
+{
+	GL_NEVER    = 0x0200,
+	GL_LESS     = 0x0201,
+	GL_EQUAL    = 0x0202,
+	GL_LEQUAL   = 0x0203,
+	GL_GREATER  = 0x0204,
+	GL_NOTEQUAL = 0x0205,
+	GL_GEQUAL   = 0x0206,
+	GL_ALWAYS   = 0x0207
+};
+
+enum GLFace {
+	GL_FRONT          = 0x0404,
+	GL_BACK           = 0x0405,
+	GL_FRONT_AND_BACK = 0x0408
+};
+
+enum GLPolygonMode {
+	GL_LINE = 0x1b01,
+	GL_FILL = 0x1b02
+};
+
+enum GLWindingOrder {
+	GL_CW  = 0x0900,
+	GL_CCW = 0x0901
+};
+
 struct GLVertexTypeDesc {
 	char const * name;
 	i8 size; // positive: component size. negative: overall / packed size.
@@ -211,14 +193,13 @@ struct GLVertexTypeDesc {
 	bool scaled;
 };
 
-extern struct GLVertexTypeDesc const gl_vertex_type_desc[GLVertexType_LAST+1];
 
 struct GLVertexAttribute
 {
 	bool enabled;
 
 	GLHandle buffer;
-	enum GLVertexType type;
+	GLenum type;
 	u32 start;
 	u32 stride;
 	u32 divisor;
@@ -324,18 +305,29 @@ IMPORT void glEnable(enum GLFeature);
 IMPORT void glDisable(enum GLFeature);
 IMPORT bool glIsEnabled(enum GLFeature);
 
+IMPORT void glFrontFace(enum GLWindingOrder);
+IMPORT void glCullFace(enum GLFace);
+IMPORT void glPolygonMode(enum GLFace, enum GLPolygonMode);
+
+IMPORT void glDepthFunc(enum GLDepthOrStencilFunc);
+IMPORT void glStencilFunc(enum GLDepthOrStencilFunc);
+
 IMPORT void glBlendFunc(enum GLBlendFunc, enum GLBlendFunc);
 IMPORT void glBlendFuncSeparate(
 	enum GLBlendFunc, enum GLBlendFunc,
 	enum GLBlendFunc, enum GLBlendFunc);
 IMPORT void glBlendEquation(enum GLBlendEquation);
+IMPORT void glBlendEquationSeparate(enum GLBlendEquation, enum GLBlendEquation);
 IMPORT void glBlendColor(float, float, float, float);
+
+IMPORT void glSampleCoverage(float, bool);
 
 IMPORT void glEnableVertexAttribArray(GLuint);
 IMPORT void glDisableVertexAttribArray(GLuint);
 IMPORT void glVertexAttribPointer(GLuint index, GLint dimension, GLenum type, bool normalise, GLsizei stride, GLsize start);
 
 IMPORT void glGenBuffers(int n, GLHandle * buffers);
+IMPORT void glDeleteBuffers(int n, GLHandle * buffers);
 IMPORT void glBindBuffer(enum GLBufferType binding, GLHandle buffer);
 IMPORT void glBufferData(enum GLBufferType binding, GLsize size, void const * data, enum GLBufferUsage usage);
 IMPORT void glAllocBufferData(enum GLBufferType, GLsize, enum GLBufferUsage usage);

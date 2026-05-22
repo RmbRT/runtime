@@ -286,7 +286,7 @@ const inputKeyMap = {};
 			let ch = (e.key.length == 1) ? e.key.charCodeAt(0) : 0;
 			let mods = modifiers(e);
 			if(wasmApp.on_keydown(LogicalKeyEnumMap[mapping[e.code]], ch, mods))
-				e.preventDefault();
+				{ e.stopPropagation(); e.preventDefault(); }
 		} else {
 			console.error(`PRESSED unmapped key ${e.code} (${e.key})`);
 		}
@@ -298,13 +298,39 @@ const inputKeyMap = {};
 			let mods = modifiers(e);
 			let ch = (e.key.length == 1) ? e.key.charCodeAt(0) : 0;
 			if(wasmApp.on_keyup(LogicalKeyEnumMap[mapping[e.code]], ch, mods))
-				e.preventDefault();
+				{ e.stopPropagation(); e.preventDefault(); }
 		} else {
 			console.error(`RELEASED unmapped key ${e.code} (${e.key})`);
 		}
 	}); });
 
-	wasmApp.then(wasmApp => { if(wasmApp.on_mouse_press) document.addEventListener("mousedown", (e) => {
-		wasmApp.on_mouse_press(e.button, e.offsetX, e.offsetY, modifiers(e));
+	wasmApp.then(wasmApp => {
+		let suppress_context = false;
+		if(wasmApp.on_mouse_press)
+		{
+			document.addEventListener("mousedown", (e) => {
+				if(wasmApp.on_mouse_press(e.button, e.offsetX, e.offsetY, modifiers(e)))
+				{
+					e.stopPropagation();
+					e.preventDefault();
+
+					if(e.button == 2)
+						suppress_context = true;
+				}
+			});
+			document.addEventListener("contextmenu", (e) => {
+				if(suppress_context) { e.preventDefault(); }
+				suppress_context = false;
+			});
+		}
+	});
+
+	wasmApp.then(wasmApp => { if(wasmApp.on_mouse_release) document.addEventListener("mouseup", (e) => {
+		wasmApp.on_mouse_release(e.button, e.offsetX, e.offsetY, modifiers(e));
+	}); });
+
+	wasmApp.then(wasmApp => { if(wasmApp.on_mouse_move) document.addEventListener("mousemove", (e) => {
+		//console.log("on_mouse_move", e.button, e.offsetX, e.offsetY, modifiers(e));
+		wasmApp.on_mouse_move(e.offsetX, e.offsetY, modifiers(e));
 	}); });
 })();

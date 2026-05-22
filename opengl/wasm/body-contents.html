@@ -4,9 +4,8 @@
 	// Repaint and resize the canvas when the window size changes.
 	window.addEventListener("resize", async() => {
 		wasmApp = await wasmApp;
-		wasmApp.clean = false;
 		wasmApp.needs_resize = true;
-		wasmApp.schedule_repaint();
+		wasmApp.schedule_repaint(true);
 	});
 
 	// Handle hidden tabs properly.

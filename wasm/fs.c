@@ -12,8 +12,6 @@ enum WriteFileResult OS_fs_WriteFile(
 	return __wasm_OS_fs_WriteFile(file.ptr, file.length, data, size);
 }
 
-EXPORT void on_file_dropped();
-
 
 static enum ReadFileResult_TAG __wasm_OS_fs_ReadFile(
 	char const *, u32,

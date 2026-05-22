@@ -24,6 +24,18 @@ static_assert(sizeof(u8) == 1);
 static_assert(sizeof(void *) == 4);
 
 
+#define _PopcountU64 (u8)__builtin_popcountll
+#define _PopcountU32 (u8)__builtin_popcountl
+
+static inline u64 _First0BitU64(u64 x) { return ~x & (x+1); }
+static inline u64 _First1BitU64(u64 x) { return x & ~(x-1); }
+static inline u8 _First0PosU64(u64 x) { return _PopcountU64(_First0BitU64(x)-1); }
+static inline u8 _First1PosU64(u64 x) { return _PopcountU64(_First1BitU64(x)-1); }
+static inline u8 _PopcountBeforeU64(u64 x, u8 i) {
+	return _PopcountU64(x & (((u64)1<<i)-1));
+}
+static inline u64 _Flag64(u64 i) { return (u64)1 << i; }
+
 #ifndef CACHELINE
 /// Cacheline size. 64 on almost all devices. Overwrite with -DCACHELINE=...
 #define CACHELINE 64u
@@ -79,6 +91,8 @@ static inline unsigned memcpy(
 	__builtin_memcpy(dst, src, count);
 	return count;
 }
+
+#define memcpy_strlit(a, str) memcpy(a, str, sizeof(str)-1)
 
 static inline void memset(
 	void * __restrict dst,

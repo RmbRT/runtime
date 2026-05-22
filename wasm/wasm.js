@@ -6,6 +6,10 @@ exports.Wasm = class Wasm {
 	#module;
 	#memory;
 	#instance;
+	#memory_u8;
+	#memory_i32;
+	#memory_u32;
+	#memory_f32;
 	constructor(code, bindings) {
 		this.#module = new WebAssembly.Module(code);
 
@@ -92,11 +96,22 @@ exports.Wasm = class Wasm {
 					});
 				}
 			}
+
+		this.renew_memory_views();
 	}
 
-	get memory_f32() { return new Float32Array(this.#memory.buffer); }
-	get memory_f32() { return new Int32Array(this.#memory.buffer); }
-	get memory() { return new Uint8Array(this.#memory.buffer); }
+	renew_memory_views() {
+		this.#memory_u8 = new Uint8Array(this.#memory.buffer);
+		this.#memory_f32 = new Float32Array(this.#memory.buffer);
+		this.#memory_i32 = new Int32Array(this.#memory.buffer);
+		this.#memory_u32 = new Uint32Array(this.#memory.buffer);
+	}
+
+	// Instead of fetching a buffer via property lookup, it would be even cooler to have curried variables that get updated via callbacks on reallocs.
+	get memory_f32() { return this.#memory_f32 }
+	get memory_i32() { return this.#memory_i32; }
+	get memory_u32() { return this.#memory_u32; }
+	get memory() { return this.#memory_u8; }
 
 	open_memory_view(start) { return new DataView(this.#memory.buffer, start, bytes); }
 	memory_view(start, bytes) { return new DataView(this.#memory.buffer, start, bytes); }
@@ -115,15 +130,18 @@ exports.Wasm = class Wasm {
 		return new Uint8ClampedArray(this.#memory.buffer, start, size);
 	}
 
-	load_ptr(at) { return new DataView(this.#memory.buffer).getUint32(start, true); }
+	load_ptr(at) {
+		if(start & 3) throw new Error("Unaligned pointer location");
+		return this.memory_u32[start >> 2];
+	}
 
 	str(at, len) { return at ? new TextDecoder().decode(this.memory_span(at, len)) : undefined; }
 	c_str(at) {
 		if(!at) return undefined;
-		let buffer = this.open_memory_span(at);
-		for(let i = 0; i < buffer.length; i++)
-			if(buffer[i] == 0)
-				return new TextDecoder("utf8").decode(buffer.slice(0, i));
+		const mem = this.memory;
+		for(let i = at; i < mem.length; i++)
+			if(mem[i] == 0)
+				return this.str(at, i-at);
 		throw new Error("unterminated C string");
 	}
 }

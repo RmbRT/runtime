@@ -24,7 +24,7 @@ const syscalls = {
 			alert("panic in " + fun + "(): " + msg + "\n\n        in "+file+":"+line);
 	},
 
-	invalidated_memory() { },
+	invalidated_memory() { this.renew_memory_views(); },
 
 	log_int(mem, size, v) {
 		const msg = (new TextDecoder()).decode(this.memory_span(mem, size));
@@ -41,6 +41,10 @@ const syscalls = {
 	{
 		const msg = (new TextDecoder()).decode(this.memory_span(txt, len));
 		document.title = msg;
+	},
+
+	schedule_repaint(force) {
+		this.schedule_repaint(force);
 	}
 };
 
@@ -53,12 +57,21 @@ const extensions = {
 
 		this.gl = gl;
 
+		const UNIFORMFV_PERF_BUG = false; // glUniformfv is super bugged in the webgl2 version when a large array is supplied.
+		const isWebGL2 = gl instanceof WebGL2RenderingContext;
+		const isWebGL2Bug = isWebGL2 && !UNIFORMFV_PERF_BUG;
+
 		// pass through WebGL calls for linking.
 		const calls = [
 			"activeTexture",
 			"generateMipmap",
 			"enable", "disable", "isEnabled",
-			"scissor", "blendFunc", "blendFuncSeparate", "blendEquation", "blendColor",
+			"scissor",
+			"blendFunc", "blendFuncSeparate",
+			"blendEquation", "blendEquationSeparate",
+			"blendColor",
+			"sampleCoverage",
+			"cullFace", "frontFace", "depthFunc", "stencilFunc",
 			"colorMask",
 			"clearColor", "clear", "viewport", "drawArrays", "drawElements",
 			"flush", "finish",
@@ -140,6 +153,7 @@ const extensions = {
 		sys["glAllocBufferData"] = glBufferData;
 		const sys_glBufferData = sys["glBufferData"];
 		const sys_glBindBuffer = sys["glBindBuffer"];
+		sys["glNamedBuffer_bind"] = sys_glBindBuffer; // NOP on systems with named buffers.
 		sys["glNamedBufferData_bind"] = function(target, buffer, size, data, usage) {
 			sys_glBindBuffer(target, buffer);
 			sys_glBufferData(target, size, data, usage);
@@ -220,6 +234,17 @@ const extensions = {
 				const fallback = toGl(call)+"_fallback";
 				sys[toGl(call)] = function(...args) { this[fallback](...args); };
 			}
+		}
+
+		// glPolygonMode
+		if(ext = gl.getExtension(ext_name = "WEBGL_polygon_mode")) {
+			console.info("Detected WebGL extension", ext_name);
+			for(let call of ["polygonMode"])
+				sys[toGl(call)] = ext[call + "WEBGL"].bind(ext);
+		} else {
+			console.warn("WebGL extension not present:", ext_name);
+			for(let call of ["polygonMode"])
+				sys[toGl(call)] = function(...args) { };
 		}
 
 		// glTexImage2D
@@ -388,8 +413,20 @@ const extensions = {
 			const handles_v = this.memory_span_x(Uint32Array, handles, num);
 			for(let i = 0; i < num; i++)
 			{
-				let id = textures.push(glCreateTexture())-1;
+				let tex = glCreateTexture();
+				let id = (textures_free.length) ? textures_free.pop() : textures.push(tex)-1;
 				handles_v[i] = id;
+				textures[id] = tex;
+			}
+		};
+		sys["glDeleteTextures"] = function(n, handles) {
+			let view = this.memory_view(handles, 4*n);
+			for(let i = 0; i < n; i++)
+			{
+				let id = view.getUint32(4*i, true);
+				glDeleteTexture(textures[id]);
+				textures[id] = undefined;
+				textures_free.push(id);
 			}
 		};
 
@@ -424,15 +461,15 @@ const extensions = {
 		{
 			const dim = _dim;
 			const glUniformfv = gl["uniform"+dim+"fv"].bind(gl);
-			sys["glUniform"+dim+"fv"] = (gl instanceof WebGL2RenderingContext) ?
+			sys["glUniform"+dim+"fv"] = (isWebGL2Bug) ?
 			function(slot, ptr) {
-				glUniformfv(activeShaderUniforms[slot], this.memory_f32, ptr >> 2, dim);
+				glUniformfv(activeShaderUniforms[slot], this.memory_f32, ptr>>2, dim);
 			} : function(slot, ptr) {
 				glUniformfv(activeShaderUniforms[slot], this.memory_span_x(Float32Array, ptr, dim));
 			};
 
 			const glUniformiv = gl["uniform"+dim+"iv"].bind(gl);
-			sys["glUniform"+dim+"iv"] = (gl instanceof WebGL2RenderingContext) ?
+			sys["glUniform"+dim+"iv"] = (isWebGL2Bug) ?
 			function(slot, ptr) {
 				glUniformiv(activeShaderUniforms[slot], this.memory_i32, ptr >> 2, dim);
 			} : function(slot, ptr) {
@@ -441,56 +478,56 @@ const extensions = {
 		}
 
 		const glUniformMatrix4fv = gl.uniformMatrix4fv.bind(gl);
-		sys["glUniformMatrix4fv"] = (gl instanceof WebGL2RenderingContext) ?
+		sys["glUniformMatrix4fv"] = (isWebGL2Bug) ?
 		function(slot, ptr) {
-			glUniformMatrix4fv(
-				activeShaderUniforms[slot],
-				false, // WebGL 1 forbids "transpose" to be true
-				this.memory_span_x(Float32Array, ptr, 16));
-		} : function(slot, ptr) {
 			glUniformMatrix4fv(
 				activeShaderUniforms[slot],
 				false,
 				this.memory_f32, ptr >> 2, 16);
-		};
-		const glUniformMatrix3fv = gl.uniformMatrix3fv.bind(gl);
-		sys["glUniformMatrix3fv"] = (gl instanceof WebGL2RenderingContext) ?
-		function(slot, ptr) {
-			glUniformMatrix3fv(
+		} : function(slot, ptr) {
+			glUniformMatrix4fv(
 				activeShaderUniforms[slot],
 				false, // WebGL 1 forbids "transpose" to be true
-				this.memory_span_x(Float32Array, ptr, 9));
-		} : function(slot, ptr) {
+				this.memory_span_x(Float32Array, ptr, 16));
+		};
+		const glUniformMatrix3fv = gl.uniformMatrix3fv.bind(gl);
+		sys["glUniformMatrix3fv"] = (isWebGL2Bug) ?
+		function(slot, ptr) {
 			glUniformMatrix3fv(
 				activeShaderUniforms[slot],
 				false,
 				this.memory_f32, ptr >> 2, 9);
-		};
-		const glUniformMatrix2fv = gl.uniformMatrix2fv.bind(gl);
-		sys["glUniformMatrix2fv"] = (gl instanceof WebGL2RenderingContext) ?
-		function(slot, ptr) {
-			glUniformMatrix2fv(
+		} : function(slot, ptr) {
+			glUniformMatrix3fv(
 				activeShaderUniforms[slot],
 				false, // WebGL 1 forbids "transpose" to be true
-				this.memory_span_x(Float32Array, ptr, 4));
-		} : function(slot, ptr) {
+				this.memory_span_x(Float32Array, ptr, 9));
+		};
+		const glUniformMatrix2fv = gl.uniformMatrix2fv.bind(gl);
+		sys["glUniformMatrix2fv"] = (isWebGL2Bug) ?
+		function(slot, ptr) {
 			glUniformMatrix2fv(
 				activeShaderUniforms[slot],
 				false,
 				this.memory_f32,
 				ptr >> 2, 4);
+		} : function(slot, ptr) {
+			glUniformMatrix2fv(
+				activeShaderUniforms[slot],
+				false, // WebGL 1 forbids "transpose" to be true
+				this.memory_span_x(Float32Array, ptr, 4));
 		};
 	},
 
-	schedule_repaint() {
+	schedule_repaint(force) {
+		if(force) this.clean = false;
 		if(this.scheduled) return;
-
 		this.scheduled = true;
-		window.requestAnimationFrame(() => {
-			this.scheduled = false;
-			this._repaint();
-		});
+		window.___wasmApp = this;
+		window.requestAnimationFrame(this.__raf);
 	},
+
+	__raf() { window.___wasmApp.scheduled = false; window.___wasmApp._repaint(); },
 
 	on_tab_visibility(hidden)
 	{
@@ -504,23 +541,16 @@ const extensions = {
 		if(this.rendering) return;
 		if(this.clean) return;
 		if(this.scheduled) return;
-
-		function fps(ms) {
-			let cfps = 100000 / ms | 0;
-			if(cfps < 10000)
-				return `${cfps / 100 | 0}.${(cfps % 100).toString().padStart(2, '0')}`;
-			else if(cfps < 100000)
-				return `${cfps / 100 | 0}.${((cfps % 100) / 10 | 0).toString().padStart(1, '0')}`;
-			else
-				return `${cfps / 100000 | 0}.${((cfps % 100000) / 10000 | 0).toString().padStart(1, '0')}k`;
-		}
+		this._frame_odd = !this._frame_odd;
 
 		const c = document.getElementById("game");
 		if(this.needs_resize) {
 			c.width = window.innerWidth;
 			c.height = window.innerHeight;
+			console.log("canvas resize:", c.width, c.height);
 			this.needs_resize = false;
 		}
+
 
 		
 		let now = performance.now();
