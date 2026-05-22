@@ -30,4 +30,14 @@ struct BigSlice {
 static_assert(sizeof(struct Slice) == sizeof(void*) + sizeof(u32));
 static_assert(sizeof(struct BigSlice) == sizeof(void*) + sizeof(u64));
 
+static inline u32 memcpy_string(void * write, struct String str) { return memcpy(write, str.ptr, str.length); }
+
+static bool streq(struct String lhs, struct String rhs)
+{
+	if(lhs.length != rhs.length) return false;
+	for(u32 i = 0; i < lhs.length; i++)
+		if(lhs.ptr[i] != rhs.ptr[i]) return false;
+	return true;
+}
+
 #endif
