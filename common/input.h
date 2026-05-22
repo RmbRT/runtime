@@ -247,14 +247,15 @@ struct KeyEvent
 enum MouseButton: u8
 {
 	MOUSE_LEFT,
-	MOUSE_RIGHT,
 	MOUSE_MIDDLE,
+	MOUSE_RIGHT, // Do we want this as 1 or 2? I would prefer 1 / MOUSE_2, having middle as 2 / MOUSE_3.
 	MOUSE_4,
 	MOUSE_5,
 	MOUSE_6,
 	MOUSE_7,
-	MOUSE_8
+	MOUSE_8, MOUSE_BUTTON_LAST = MOUSE_8
 };
+enum { MOUSE_BUTTON_COUNT = MOUSE_BUTTON_LAST+1 };
 
 struct MouseButtonEvent
 {
