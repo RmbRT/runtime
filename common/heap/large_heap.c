@@ -469,6 +469,8 @@ void * resize_region(
 
 	unsigned cut_bytes = new_start >= 0 ? new_start : 0;
 	unsigned added_bytes = new_start < 0 ? -new_start : 0;
+	if(added_bytes > new_size)
+		added_bytes = new_size;
 
 	// TODO: attempt in-place resizing (looking at surrounding holes) which would not require data relocation.
 
@@ -479,6 +481,15 @@ void * resize_region(
 	free_region((void *)old_region);
 	void * new_region = malloc_region(new_size, alignment, NULL, NULL);
 	unsigned relocate_size = old_size > cut_bytes ? old_size - cut_bytes : 0;
+	// TODO: this needs more thorough re-checking. But at least for when we do not use the start parameter, then it works.
+	if(relocate_size + added_bytes > new_size)
+		relocate_size = new_size - added_bytes;
+/*
+	logint("resize.old", old_region);
+	logint("      .old_size", old_size);
+	logint("      .new", (addr_t)new_region);
+	logint("      .new_size", new_size);
+	logint("      .relocate", relocate_size);*/
 
 	if(relocate_size)
 	{
