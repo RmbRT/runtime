@@ -57,7 +57,7 @@ static void compile_runtime_module_to_obj(
 	char const * module_name,
 	char * obj_files,
 	unsigned * obj_files_len);
-static void compile_project_to_obj(
+static char const * compile_project_to_obj(
 	enum BuildTarget target,
 	enum AppMode mode,
 	char const * self_exe_actual,
@@ -66,7 +66,8 @@ static void compile_project_to_obj(
 	unsigned * obj_files_len,
 	unsigned depc,
 	char const * const* depv,
-	char const * const * depnv);
+	char const * const * depnv,
+	char const * project_inherit_deps_path);
 static void link_obj_files(enum BuildTarget target, char const * obj_files, char const * project_path, char const * proj_name);
 static void package_executable(
 	enum BuildTarget target,
@@ -291,11 +292,11 @@ found_mode:
 	char const * src_files = find_files(src);
 
 	// main project.
-	compile_project_to_obj(target, mode, self_exe_actual, src, obj_files, &obj_files_len, depc, (char const * const *)depv, (char const * const *)depnv);
+	char const * main_deps = compile_project_to_obj(target, mode, self_exe_actual, src, obj_files, &obj_files_len, depc, (char const * const *)depv, (char const * const *)depnv, NULL);
 
 	// compile dependencies
 	for(int i = 0; i < depc; i++)
-		compile_project_to_obj(target, mode, self_exe_actual, depv[i], obj_files, &obj_files_len, 0, NULL, NULL);
+		compile_project_to_obj(target, mode, self_exe_actual, depv[i], obj_files, &obj_files_len, 0, NULL, NULL, main_deps);
 
 	// assemble the final project.
 	link_obj_files(target, obj_files, src, proj_name);
@@ -380,7 +381,8 @@ static void compile_c_to_obj(
 	char const * out_dir,
 	char const * src_file_rel,
 	char const * self_exe_actual,
-	char const * dep_folder)
+	char const * dep_folder,
+	char const * project_inherit_deps_path)
 {
 	enum { CMD_SIZE = 16 * 1024 * 1024 };
 	char * cmd = (char *)malloc(CMD_SIZE);
@@ -400,11 +402,18 @@ static void compile_c_to_obj(
 		snprintf(cmd, CMD_SIZE,
 			CCOMPILER
 			" " CLANG_WASM_ARGS
-			" -I %.*s/common -I%.*s/%s -I%.*s/%s %s%s -c %s/%s.c -o %s/%s.o",
+			" -I %.*s/common"
+			" -I%.*s/%s"
+			" -I%.*s/%s"
+			" %s%s"
+			" %s%s"
+			" -c %s/%s.c"
+			" -o %s/%s.o",
 			parent_dir(self_exe_actual), self_exe_actual,
 			parent_dir(self_exe_actual), self_exe_actual, target_names[target].name,
 			parent_dir(self_exe_actual), self_exe_actual, mode_names[mode].name,
 			dep_folder ? "-I" : "", dep_folder ? dep_folder : "",
+			project_inherit_deps_path ? "-I" : "", project_inherit_deps_path ? project_inherit_deps_path : "",
 			src_dir,
 			src_file_rel,
 			out_dir, src_file_rel);
@@ -432,7 +441,8 @@ static void compile_cpp_to_obj(
 	char const * out_dir,
 	char const * src_file_rel,
 	char const * self_exe_actual,
-	char const * dep_folder)
+	char const * dep_folder,
+	char const * project_inherit_deps_path)
 {
 	enum { CMD_SIZE = 16 * 1024 * 1024 };
 	char * cmd = (char *)malloc(CMD_SIZE);
@@ -451,11 +461,18 @@ static void compile_cpp_to_obj(
 		snprintf(cmd, CMD_SIZE,
 			CXXCOMPILER
 			" " CLANG_WASM_ARGS
-			" -I %.*s/common -I%.*s/%s -I%.*s/%s %s%s -c %s/%s.cpp -o %s/%s.o",
+			" -I %.*s/common"
+			" -I%.*s/%s"
+			" -I%.*s/%s"
+			" %s%s"
+			" %s%s"
+			" -c %s/%s.cpp"
+			" -o %s/%s.o",
 			parent_dir(self_exe_actual), self_exe_actual,
 			parent_dir(self_exe_actual), self_exe_actual, target_names[target].name,
 			parent_dir(self_exe_actual), self_exe_actual, mode_names[mode].name,
 			dep_folder ? "-I" : "", dep_folder ? dep_folder : "",
+			project_inherit_deps_path ? "-I" : "", project_inherit_deps_path ? project_inherit_deps_path : "",
 			src_dir,
 			src_file_rel,
 			out_dir, src_file_rel);
@@ -558,6 +575,7 @@ static void compile_runtime_module_to_obj(
 			out,
 			c_file_rel,
 			self_exe_actual,
+			NULL,
 			NULL
 		);
 
@@ -580,6 +598,7 @@ static void compile_runtime_module_to_obj(
 			out,
 			cpp_file_rel,
 			src, // include path
+			NULL,
 			NULL
 		);
 		*obj_files_len += sprintf(
@@ -595,7 +614,8 @@ static void compile_runtime_module_to_obj(
 }
 
 // Compiles the folder <project_path> into object files.
-static void compile_project_to_obj(
+// Returns dependency folder.
+static char const * compile_project_to_obj(
 	enum BuildTarget target, // build target platform.
 	enum AppMode mode,
 	char const * self_exe_actual, // location of the builder exe.
@@ -604,25 +624,27 @@ static void compile_project_to_obj(
 	unsigned * obj_files_len, // current length of the .o file list.
 	unsigned depc, // dependencies (for include)
 	char const * const * depv,
-	char const * const * depnv)
+	char const * const * depnv, // whether dependencies need to be created (only for main project)
+	char const * project_inherit_deps_path) // dep folder to reuse.
 {
 	char const * src = realpath(project_path, NULL);
 	int src_len = strlen(src);
 
 	srand(time(NULL));
-	char dep_folder[128];
-	snprintf(dep_folder, sizeof(dep_folder),
+	char * dep_folder = malloc(256);
+	snprintf(dep_folder, 256,
 		"/tmp/.rmbrt-runtime/dep-folder/%p%d", src, rand());
+
+	char const * name = project_inherit_deps_path ? "DEP " : "PROJ";
 
 	if(depc)
 	{
-
 		char * buffer = (char *)malloc(4096);
 		snprintf(buffer, 4096,
 			"mkdir -p %s", dep_folder);
 		if((system(buffer) != 0))
 		{
-			fprintf(stderr, "[PROJ] Failed to create dependency link folder\n");
+			fprintf(stderr, "[%s] Failed to create dependency link folder\n", name);
 			exit(1);
 		}
 
@@ -631,7 +653,7 @@ static void compile_project_to_obj(
 			char const * dep_real = realpath(depv[i], NULL);
 			if(!dep_real)
 			{
-				fprintf(stderr, "[PROJ] unresolvable dependency path %s (%s)\n", depv[i], depnv[i]);
+				fprintf(stderr, "[%s] unresolvable dependency path %s (%s)\n", name, depv[i], depnv[i]);
 				exit(1);
 			}
 			snprintf(buffer, 4096,
@@ -641,13 +663,13 @@ static void compile_project_to_obj(
 
 			if((system(buffer) != 0))
 			{
-				fprintf(stderr, "[PROJ] unable to create dependency alias for %s (%s)\n", depv[i], depnv[i]);
+				fprintf(stderr, "[%s] unable to create dependency alias for %s (%s)\n", name, depv[i], depnv[i]);
 				exit(1);
 			}
 		}
 	}
 
-	printf("[PROJ] %s/ (%s %s)\n", project_path, mode_names[mode].name, target_names[target].name);
+	printf("[%s] %s/ (%s %s)\n", name, project_path, mode_names[mode].name, target_names[target].name);
 
 	char * src_files = find_files(src);
 	char const * src_c_files = filter_files(src_files, ".c", src_len+(src[src_len-1] != '/'));
@@ -672,7 +694,8 @@ static void compile_project_to_obj(
 			out,
 			c_file_rel,
 			self_exe_actual,
-			dep_folder
+			dep_folder,
+			project_inherit_deps_path
 		);
 
 		*obj_files_len += sprintf(
@@ -694,7 +717,8 @@ static void compile_project_to_obj(
 			out,
 			cpp_file_rel,
 			self_exe_actual,
-			dep_folder
+			dep_folder,
+			project_inherit_deps_path
 		);
 		*obj_files_len += sprintf(
 			&obj_files[*obj_files_len],
@@ -707,6 +731,8 @@ static void compile_project_to_obj(
 	free(src);
 	free(src_c_files);
 	free(src_cpp_files);
+
+	return dep_folder;
 }
 
 #define WASM_LINKER "wasm-ld --allow-undefined --lto-O2 -O2 --gc-sections --no-entry --export-dynamic" " -s"
@@ -736,7 +762,7 @@ static void link_obj_files(
 		sprintf(cmd,
 			WASM_LINKER
 			" %s"
-			" -o %s",
+			" -o \"%s\"",
 			obj_files,
 			out_file);
 		break;
