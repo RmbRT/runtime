@@ -76,6 +76,8 @@ static void package_executable(
 	char const * src_dir,
 	char const * proj_name);
 
+char const * rmbrt_library_folder = NULL;
+
 int main(int argc, char * argv[], char * envv[])
 {
 	if(argc < 4)
@@ -92,7 +94,9 @@ print_usage:
 		fputs("\t<src folder>: .c and .cpp files location.\n", o);
 		fputs("\t#<proj name>: the name of the project. This is optional.\n", o);
 		fputs("\t<dep#name...>: additional folders of source files to include.\n"
-			"\t\tAccessible via #include <name/...>. #name is optional.\n", o);
+			"\t\tAccessible via #include <name/...>. #name is optional.\n"
+			"\t\tUse :dep to look for the dependency in $RMBRT_LIBRARY.\n"
+			"\t\tOtherwise, it treats dep as a relative path.\n", o);
 		exit(1);
 	}
 	char const * mode_arg = argv[1];
@@ -106,6 +110,22 @@ print_usage:
 
 	enum BuildTarget target;
 	enum AppMode mode;
+
+	if(rmbrt_library_folder = getenv("RMBRT_LIBRARY"))
+	{
+		if(!*rmbrt_library_folder) rmbrt_library_folder = NULL;
+		else
+		{
+			unsigned len = strlen(rmbrt_library_folder);
+			if(rmbrt_library_folder[len-1] == '/')
+			{
+				char * fix = malloc(len);
+				memcpy(fix, rmbrt_library_folder, len);
+				fix[len-1] = 0;
+				rmbrt_library_folder = fix;
+			}
+		}
+	}
 
 
 	// parse target.
@@ -161,8 +181,22 @@ found_mode:
 	{
 		char * dep = depv[i];
 		dep = strtok(dep, "#");
-		int dep_len = strlen(dep);
+		if(*dep == ':')
+		{
+			dep++;
 
+			if(!rmbrt_library_folder)
+			{
+				fprintf(stderr, "requested dependency :%s, but $RMBRT_LIBRARY is not configured!\n", dep);
+				exit(1);
+			}
+
+			char * buffer = malloc(2048);
+			snprintf(buffer, 2048, "%s/%s", rmbrt_library_folder, dep);
+			dep = depv[i] = buffer;
+		}
+
+		int dep_len = strlen(dep);
 		depnv[i] = strtok(NULL, ":");
 		if(dep[dep_len-1] == '/')
 		{
