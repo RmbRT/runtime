@@ -332,7 +332,10 @@ struct RGLPipelineConfig {
 	RGL_HANDLE(RGLAlphaToCoverageState) alpha_to_coverage_state;
 };
 
-void rgl_new_pipelines(u32 count, RGL_HANDLE(RGLPipelineState) handles[]);
+void rgl_new_pipelines(
+	u32                            count,
+	RGL_HANDLE(RGLPipelineState)   handles        [],
+	struct RGLPipelineConfig const opt_init_values[]);
 void rgl_delete_pipelines(u32 count, RGL_HANDLE(RGLPipelineState) const handles[]);
 void rgl_pipeline_configure(
 	RGL_HANDLE(RGLPipelineState) handle,

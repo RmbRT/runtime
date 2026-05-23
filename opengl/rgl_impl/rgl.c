@@ -309,9 +309,15 @@ static struct HandlePool pipelines = HP_INIT(struct RGLPipelineState);
 static RGL_HANDLE(RGLBlendState) current_blend_state = {};
 static RGL_HANDLE(RGLAlphaToCoverageState) current_coverage_state = {};
 
-void rgl_new_pipelines(u32 count, RGL_HANDLE(RGLPipelineState) handles[])
+void rgl_new_pipelines(
+	u32                            count,
+	RGL_HANDLE(RGLPipelineState)   handles        [],
+	struct RGLPipelineConfig const opt_init_values[])
 {
 	handle_pool_alloc(&pipelines, count, (void**)handles);
+	if(opt_init_values)
+		for(unsigned i = 0; i < count; i++)
+			rgl_pipeline_configure(handles[i], opt_init_values[i]);
 }
 
 
