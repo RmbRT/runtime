@@ -23,6 +23,9 @@ static_assert(sizeof(u16) == 2);
 static_assert(sizeof(u8) == 1);
 static_assert(sizeof(void *) == 4);
 
+struct u16xy { u16   x, y; };
+struct f32xy { float x, y; };
+
 
 #define _PopcountU64 (u8)__builtin_popcountll
 #define _PopcountU32 (u8)__builtin_popcountl

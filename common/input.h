@@ -143,6 +143,7 @@ enum PhysicalKeyboard : u8
 	PK_NUM_ENTER,
 	PK_NUM_DECIMAL
 };
+enum { PK_COUNT = PK_NUM_DECIMAL+1 };
 
 enum {
 	LK_US_BACKTICK = PK_ROW_BEFORE,
