@@ -78,6 +78,13 @@ static void package_executable(
 
 char const * rmbrt_library_folder = NULL;
 
+static unsigned long long now_ms()
+{
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (unsigned long long)ts.tv_sec * 1000 + (ts.tv_nsec / 1000000);
+}
+
 int main(int argc, char * argv[], char * envv[])
 {
 	if(argc < 4)
@@ -310,6 +317,7 @@ found_mode:
 	unsigned obj_files_len = 0;
 
 
+	unsigned long long start_mods = now_ms();
 	// runtime/common.
 	compile_runtime_module_to_obj(target, AM_HEADLESS, self_exe_actual, "common",
 		obj_files, &obj_files_len);
@@ -322,20 +330,36 @@ found_mode:
 	if(mode != AM_HEADLESS)
 		compile_runtime_module_to_obj(target, mode, self_exe_actual, mode_names[mode].name,
 			obj_files, &obj_files_len);
+	unsigned long long end_mods = now_ms();
 
 	char const * src_files = find_files(src);
 
+	unsigned long long start_proj = now_ms();
 	// main project.
 	char const * main_deps = compile_project_to_obj(target, mode, self_exe_actual, src, obj_files, &obj_files_len, depc, (char const * const *)depv, (char const * const *)depnv, NULL);
+	unsigned long long end_proj = now_ms();
 
+	unsigned long long start_deps = now_ms();
 	// compile dependencies
 	for(int i = 0; i < depc; i++)
 		compile_project_to_obj(target, mode, self_exe_actual, depv[i], obj_files, &obj_files_len, 0, NULL, NULL, main_deps);
+	unsigned long long end_deps = now_ms();
 
+	unsigned long long start_link = now_ms();
 	// assemble the final project.
 	link_obj_files(target, obj_files, src, proj_name);
+	unsigned long long end_link = now_ms();
 
+	unsigned long long start_package = now_ms();
 	package_executable(target, mode, self_exe_actual, src, proj_name);
+	unsigned long long end_package = now_ms();
+
+	printf("  Mods: %.3fs, proj: %.3fs, deps: %.3fs, link: %.3fs, package: %.3fs\n",
+		(end_mods - start_mods) / 1000.f,
+		(end_proj - start_proj) / 1000.f,
+		(end_deps - start_deps) / 1000.f,
+		(end_link - start_link) / 1000.f,
+		(end_package - start_package) / 1000.f);
 
 	return 0;
 }
@@ -598,6 +622,20 @@ static void compile_runtime_module_to_obj(
 		target_names[target].name,
 		module_name);
 
+	char out_o[PATH_MAX+2];
+	snprintf(out_o, sizeof(out_o), "%s.o", out);
+
+	FILE * f;
+	if((f = fopen(out_o, "rw")))
+	{
+		do *obj_files_len += fread(&obj_files[*obj_files_len], 1, 1024 * 1024, f);
+		while(!feof(f));
+
+		fclose(f);
+		return;
+	}
+
+	char const * obj_files_start = &obj_files[*obj_files_len];
 
 	for(char const * c_file = src_c_files; *c_file; c_file++)
 	{
@@ -610,8 +648,7 @@ static void compile_runtime_module_to_obj(
 			c_file_rel,
 			self_exe_actual,
 			NULL,
-			NULL
-		);
+			NULL);
 
 		*obj_files_len += sprintf(
 			&obj_files[*obj_files_len],
@@ -633,8 +670,7 @@ static void compile_runtime_module_to_obj(
 			cpp_file_rel,
 			src, // include path
 			NULL,
-			NULL
-		);
+			NULL);
 		*obj_files_len += sprintf(
 			&obj_files[*obj_files_len],
 			"%s/%s.o ",
@@ -645,6 +681,10 @@ static void compile_runtime_module_to_obj(
 
 	free(src_c_files);
 	free(src_cpp_files);
+
+	f = fopen(out_o, "w");
+	fwrite(obj_files_start, 1, &obj_files[*obj_files_len] - obj_files_start, f);
+	fclose(f);
 }
 
 // Compiles the folder <project_path> into object files.
@@ -669,7 +709,8 @@ static char const * compile_project_to_obj(
 	snprintf(dep_folder, 256,
 		"/tmp/.rmbrt-runtime/dep-folder/%p%d", src, rand());
 
-	char const * name = project_inherit_deps_path ? "DEP " : "PROJ";
+	int is_dep = project_inherit_deps_path != NULL;
+	char const * name = is_dep ? "DEP " : "PROJ";
 
 	if(depc)
 	{
@@ -716,6 +757,21 @@ static char const * compile_project_to_obj(
 		"/tmp/.rmbrt-runtime/%s/proj/%s",
 		target_names[target].name,
 		src + (src[0] == '/'));
+
+	char out_o[PATH_MAX+2];
+	snprintf(out_o, sizeof(out_o), "%s.o", &out[0]);
+
+	FILE * f;
+	if(0 && is_dep)
+		if((f = fopen(out_o, "rw")))
+		{
+			do *obj_files_len += fread(&obj_files[*obj_files_len], 1, 1024 * 1024, f);
+			while(!feof(f));
+
+			fclose(f);
+			return dep_folder;
+		}
+	char const * obj_files_start = &obj_files[*obj_files_len];
 
 
 	for(char const * c_file = src_c_files; *c_file; c_file++)
@@ -765,6 +821,13 @@ static char const * compile_project_to_obj(
 	free(src);
 	free(src_c_files);
 	free(src_cpp_files);
+
+	if(is_dep)
+	{
+		f = fopen(out_o, "w");
+		fwrite(obj_files_start, 1, &obj_files[*obj_files_len] - obj_files_start, f);
+		fclose(f);
+	}
 
 	return dep_folder;
 }
