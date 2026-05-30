@@ -80,6 +80,14 @@ typedef void (*region_relocation_fn_t)(
 	void const * src,
 	u32 size);
 
+/** Same as resize_region, but accepts NULL, and will malloc then. */
+void * resize_or_alloc_region(
+	void * region,
+	u32 new_size,
+	u32 alignment,
+	i32 new_start,
+	region_relocation_fn_t relocator);
+
 /** Resizes a region, potentially relocating it.
 @param[in] region:
 	The region to resize.

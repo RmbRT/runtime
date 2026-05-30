@@ -427,6 +427,17 @@ void free_region(void const * addr)
 	panic("could not find an allocation for pointer");
 }
 
+void * resize_or_alloc_region(
+	void * region,
+	u32 new_size,
+	u32 alignment,
+	i32 new_start,
+	region_relocation_fn_t relocator)
+{
+	if(!region) return malloc_region(new_size, alignment, NULL, NULL);
+	return resize_region(region, new_size, alignment, new_start, relocator);
+}
+
 void * resize_region(
 	void * region,
 	u32 new_size,
