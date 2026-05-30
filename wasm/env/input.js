@@ -329,7 +329,7 @@ const inputKeyMap = {};
 		wasmApp.on_mouse_release(e.button, e.offsetX, e.offsetY, modifiers(e));
 	}); });
 
-	wasmApp.then(wasmApp => { if(wasmApp.on_mouse_move) document.addEventListener("mousemove", (e) => {
+	wasmApp.then(wasmApp => { if(wasmApp.on_mouse_move) document.addEventListener("pointerrawupdate", (e) => {
 		//console.log("on_mouse_move", e.button, e.offsetX, e.offsetY, modifiers(e));
 		wasmApp.on_mouse_move(e.offsetX, e.offsetY, modifiers(e));
 	}); });
