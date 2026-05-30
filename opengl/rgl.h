@@ -113,31 +113,51 @@ void rgl_vertex_array_configure_layout(
 
 // Draw calls
 void rgl_draw(
-	RGL_HANDLE(RGLVertexArray) handle,
-	bool                       indexed,
 	enum GLPrimitive           primitive,
 	u32                        start,
 	u32                        count);
 
 void rgl_multidraw(
-	RGL_HANDLE(RGLVertexArray) handle,
-	bool                       indexed,
 	u32                        drawCount,
 	enum GLPrimitive           primitive,
 	u32 const                  start    [],
 	u32 const                  count    []);
 
 void rgl_draw_instanced(
-	RGL_HANDLE(RGLVertexArray) handle,
-	bool                       indexed,
 	u32                        instances,
 	enum GLPrimitive           primitive,
 	u32                        start,
 	u32                        count);
 
 void rgl_multidraw_instanced(
+	u32                        instances,
+	u32                        drawCount,
+	enum GLPrimitive           primitive,
+	u32 const                  start    [],
+	u32 const                  count    []);
+
+void rgl_draw_from(
 	RGL_HANDLE(RGLVertexArray) handle,
-	bool                       indexed,
+	enum GLPrimitive           primitive,
+	u32                        start,
+	u32                        count);
+
+void rgl_multidraw_from(
+	RGL_HANDLE(RGLVertexArray) handle,
+	u32                        drawCount,
+	enum GLPrimitive           primitive,
+	u32 const                  start    [],
+	u32 const                  count    []);
+
+void rgl_draw_instanced_from(
+	RGL_HANDLE(RGLVertexArray) handle,
+	u32                        instances,
+	enum GLPrimitive           primitive,
+	u32                        start,
+	u32                        count);
+
+void rgl_multidraw_instanced_from(
+	RGL_HANDLE(RGLVertexArray) handle,
 	u32                        instances,
 	u32                        drawCount,
 	enum GLPrimitive           primitive,

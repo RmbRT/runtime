@@ -175,10 +175,20 @@ static CACHELINED struct {
 
 static GLHandle active_vao = 0;
 static GLHandle active_array_buffer = 0;
+static RGL_HANDLE(RGLVertexArray) officially_active_vao = {};
+static RGL_HANDLE(RGLVertexArray) inofficially_active_vao = {};
 
-static void rgl_internal_vertex_array_enact_layout(
-	RGL_HANDLE(RGLVertexArray) handle)
+void rgl_internal_vertex_array_enact_layout(
+	RGL_HANDLE(RGLVertexArray) handle,
+	bool official,
+	bool refresh)
 {
+	if(official) officially_active_vao = handle;
+	if(!refresh && handle.ptr == inofficially_active_vao.ptr) return;
+
+	inofficially_active_vao = handle;
+
+
 	GLHandle vao = handle.ptr->vao;
 	if(active_vao != vao) { /*glBindVertexArrayObject(vao);*/ active_vao = vao; }
 
@@ -256,7 +266,7 @@ void rgl_vertex_array_configure_layout(
 
 	handle.ptr->shader_attr_mask = shader_attr_mask;
 
-	rgl_internal_vertex_array_enact_layout(handle);
+	rgl_internal_vertex_array_enact_layout(handle, false, true);
 }
 
 void rgl_vertex_describe(
@@ -315,30 +325,32 @@ u64 rgl_vertex_link_locations(
 	return attr_mask;
 }
 
-static void make_vao_current(
-	RGL_HANDLE(RGLVertexArray) handle)
+void rgl_draw(
+	enum GLPrimitive           primitive,
+	u32                        start,
+	u32                        count)
 {
-	rgl_internal_vertex_array_enact_layout(handle);
+	if(RGL_IS_NULL(officially_active_vao)) panic("VAO NULL");
+	rgl_internal_vertex_array_enact_layout(officially_active_vao, false, false);
+
+
+	if(officially_active_vao.ptr->index_type != 0)
+		glDrawElements(primitive, count, officially_active_vao.ptr->index_type, start);
+	else
+		glDrawArrays(primitive, start, count);
 }
 
-void rgl_draw(
+void rgl_draw_from(
 	RGL_HANDLE(RGLVertexArray) handle,
-	bool                       indexed,
 	enum GLPrimitive           primitive,
 	u32                        start,
 	u32                        count)
 {
 	if(RGL_IS_NULL(handle)) panic("VAO NULL");
-	make_vao_current(handle);
+	rgl_internal_vertex_array_enact_layout(handle, false, false);
 
-/*
-	logint("rgl_draw.primitive", primitive);
-	logint("        .start", start);
-	logint("        .count", count);
-*/
-
-	if(indexed)
-		glDrawElements(primitive, count, GL_UNSIGNED_SHORT, start);
+	if(handle.ptr->index_type != 0)
+		glDrawElements(primitive, count, handle.ptr->index_type, start);
 	else
 		glDrawArrays(primitive, start, count);
 }

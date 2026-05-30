@@ -445,7 +445,14 @@ static void enact_alpha_state(struct RGLPipelineConfig * to)
 		current_blend_state.ptr, current_coverage_state.ptr,
 		to->blend_state.ptr,     to->alpha_to_coverage_state.ptr);
 }
-static void enact_vertex_fetch(void *) {}
+
+static void enact_vertex_fetch(RGL_HANDLE(RGLVertexArray) array) {
+	void rgl_internal_vertex_array_enact_layout(
+		RGL_HANDLE(RGLVertexArray) handle,
+		bool official,
+		bool refresh);
+	rgl_internal_vertex_array_enact_layout(array, true, false);
+}
 static RGL_HANDLE(RGLRasteriserState) current_rasteriser = {};
 static void enact_rasteriser(struct RGLRasteriserState * to) {
 	auto from = RGL_IS_NULL(current_rasteriser) ? NULL : &current_rasteriser.ptr->cfg;
@@ -508,7 +515,7 @@ static void enact_pipeline_config(struct RGLPipelineConfig * to)
 	if(!from || from->program.ptr != to->program.ptr)
 		enact_program(to->program.ptr);
 	if(!from || from->vertex_fetch.ptr != to->vertex_fetch.ptr)
-		enact_vertex_fetch(to->vertex_fetch.ptr);
+		enact_vertex_fetch(to->vertex_fetch);
 	if(!from || from->rasteriser.ptr != to->rasteriser.ptr)
 		enact_rasteriser(to->rasteriser.ptr);
 
