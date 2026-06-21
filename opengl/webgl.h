@@ -9,6 +9,8 @@ typedef u32 GLuint, GLenum, GLHandle, GLsize;
 // https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/Constants. ///////
 ////////////////////////////////////////////////////////////////////////////////
 
+IMPORT bool WEBGL_IS_V2();
+
 enum GLType: GLenum
 {
 	GL_BYTE           = 0x1400,

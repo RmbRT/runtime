@@ -762,7 +762,7 @@ static char const * compile_project_to_obj(
 	snprintf(out_o, sizeof(out_o), "%s.o", &out[0]);
 
 	FILE * f;
-	if(0 && is_dep)
+	if(is_dep)
 		if((f = fopen(out_o, "rw")))
 		{
 			do *obj_files_len += fread(&obj_files[*obj_files_len], 1, 1024 * 1024, f);

@@ -23,12 +23,33 @@ static_assert(sizeof(u16) == 2);
 static_assert(sizeof(u8) == 1);
 static_assert(sizeof(void *) == 4);
 
+struct u8xy  { u8    x, y; };
+struct i8xy  { i8    x, y; };
 struct u16xy { u16   x, y; };
+struct i16xy { i16   x, y; };
+struct i32xy { i32   x, y; };
+struct u32xy { u32   x, y; };
+struct i64xy { i64   x, y; };
+struct u64xy { u64   x, y; };
 struct f32xy { float x, y; };
 
 
 #define _PopcountU64 (u8)__builtin_popcountll
 #define _PopcountU32 (u8)__builtin_popcountl
+
+static inline i16 _AbsI16(i16 x) { return (x < 0) ? -x : x; }
+static inline i32 _AbsI32(i32 x) { return (x < 0) ? -x : x; }
+static inline i64 _AbsI64(i64 x) { return (x < 0) ? -x : x; }
+static inline u16 _AbsU16(i16 x) { return (x < 0) ? -x : x; }
+static inline u32 _AbsU32(i32 x) { return (x < 0) ? -x : x; }
+static inline u64 _AbsU64(i64 x) { return (x < 0) ? -x : x; }
+static inline u64 _Mask(bool x) { return -x; }
+static inline i16 _OptI16(bool x, i16 y) { return x * y; }
+static inline i32 _OptI32(bool x, i32 y) { return x * y; }
+static inline i64 _OptI64(bool x, i64 y) { return x * y; }
+static inline u16 _OptU16(bool x, u16 y) { return x * y; }
+static inline u32 _OptU32(bool x, u32 y) { return x * y; }
+static inline u64 _OptU64(bool x, u64 y) { return x * y; }
 
 static inline u64 _First0BitU64(u64 x) { return ~x & (x+1); }
 static inline u64 _First1BitU64(u64 x) { return x & ~(x-1); }

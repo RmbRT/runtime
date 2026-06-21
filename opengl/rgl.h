@@ -14,16 +14,19 @@ struct RGLShader;               RGL_MAKE_HANDLE(RGLShader);
 struct RGLShaderProgram;        RGL_MAKE_HANDLE(RGLShaderProgram);
 struct RGLTexture;              RGL_MAKE_HANDLE(RGLTexture);
 struct RGLBuffer;               RGL_MAKE_HANDLE(RGLBuffer);
-struct RGLVertexAttribLayout;   RGL_MAKE_HANDLE(RGLVertexAttribLayout);
-struct RGLVertexArray;          RGL_MAKE_HANDLE(RGLVertexArray);
 struct RGLBlendState;           RGL_MAKE_HANDLE(RGLBlendState);
 struct RGLAlphaToCoverageState; RGL_MAKE_HANDLE(RGLAlphaToCoverageState);
 struct RGLRasteriserState;      RGL_MAKE_HANDLE(RGLRasteriserState);
 struct RGLPipelineState;        RGL_MAKE_HANDLE(RGLPipelineState);
 struct RGLVertexFetch;          RGL_MAKE_HANDLE(RGLVertexFetch);
+struct RGLVertexBinding;        RGL_MAKE_HANDLE(RGLVertexBinding);
+struct RGLVertexLayout;         RGL_MAKE_HANDLE(RGLVertexLayout);
 
 // Application-side / concrete types.
-struct RGLBufferParams {};
+struct RGLBufferParams {
+	RGL_HANDLE(RGLVertexLayout) layout;
+	enum GLPrimitive primitive;
+};
 
 // Textures
 #include "rgl_texture.h"
@@ -68,17 +71,22 @@ void rgl_texture_sampler_uniform_set(
 void rgl_new_buffers(
 	u32                          count,
 	RGL_HANDLE(RGLBuffer)        handles[],
-	struct RGLBufferParams const parameters[]);
+	struct RGLBufferParams const opt_init_values[]);
+void rgl_buffer_configure(RGL_HANDLE(RGLBuffer) handle, struct RGLBufferParams value);
 void rgl_delete_buffers(u32 count, RGL_HANDLE(RGLBuffer) const handles[]);
 
-void rgl_vertex_buffer_alloc( // actually slow on webgl1 because it has to zero out the memory or something. Only really makes sense for multiple partial uploads or something?
+	// actually slow on webgl1 because it has to zero out the memory or something. Only really makes sense for multiple partial uploads or something?
+void rgl_vertex_buffer_alloc(
 	RGL_HANDLE(RGLBuffer) buffer,
 	GLsize size,
+	enum GLPrimitive primitive,
+	RGL_HANDLE(RGLVertexLayout) layout, // I think we may want to burn layout into a buffer instead. Or to change it via a separate command, and then the buffer gets invalidated. This way, uploading new data into dynamic / stream buffers does not need any checks, and the pipeline does not have to check whether it needs to reconfigure its VAO. Although, this is actually a problem even when pointing to another buffer, which might have a different layout. So we would want one VAO per buffer, and then simply select a new VAO when rendering from another buffer. The vertex fetch is only complete when paired with a buffer's layout. This means a buffer that is already bound to a fetch should not get modified. We would need a detach operation and a completeness check. Actually, we can simply forbid the binding of incomplete objects. The user is responsible for managing completeness and detachment. That way, the API only needs to check during configuration, and then all draw calls can assume that everything is always properly set up already.
 	enum GLBufferUsage usage);
 void rgl_buffer_upload(
 	RGL_HANDLE(RGLBuffer) buffer,
 	GLsize size,
 	void const * data,
+	enum GLPrimitive primitive,
 	enum GLBufferUsage usage);
 void rgl_buffer_upload_range(
 	RGL_HANDLE(RGLBuffer) buffer,
@@ -90,74 +98,91 @@ void rgl_buffer_upload_range(
 // Vertex arrays
 #include "rgl_vertex.h"
 
-void rgl_new_vertex_attrib_layouts(
-	u32 count,
-	RGL_HANDLE(RGLVertexAttribLayout) handles[],
-	struct RGLVertexAttribLayoutDesc const opt_init_values[]);
-void rgl_delete_vertex_attrib_layouts(
-	u32 count, RGL_HANDLE(RGLVertexAttribLayout) const handles[]);
-void rgl_vertex_attrib_layout_configure(
-	RGL_HANDLE(RGLVertexAttribLayout) handle,
-	struct RGLVertexAttribLayoutDesc  desc);
+void rgl_new_vertex_layouts(
+	u32                              count,
+	RGL_HANDLE(RGLVertexLayout)      handles        [],
+	struct RGLVertexLayoutDesc const opt_init_values[]);
+void rgl_vertex_layout_configure(
+	RGL_HANDLE(RGLVertexLayout) handle,
+	struct RGLVertexLayoutDesc value);
 
-void rgl_new_vertex_arrays(
-	u32 count, RGL_HANDLE(RGLVertexArray) handles[]);
-void rgl_delete_vertex_arrays(
-	u32 count, RGL_HANDLE(RGLVertexArray) const handles[]);
-void rgl_vertex_array_configure_layout(
-	RGL_HANDLE(RGLVertexArray)          handle,
-	u32                                 attribute_mask,
-	struct RGLVertexAttribPointer const pointers[],
-	RGL_HANDLE(RGLBuffer)               index_buffer,
-	enum GLType                         indexType);
+void rgl_new_vertex_bindings(
+	u32                               count,
+	RGL_HANDLE(RGLVertexBinding)      handles        [],
+	struct RGLVertexBindingDesc const opt_init_values[]);
+void rgl_vertex_binding_configure(
+	RGL_HANDLE(RGLVertexBinding) handles,
+	struct RGLVertexBindingDesc  value);
+
+struct RGLVertexFetchDesc {
+	enum GLType index_type; // 0 for not indexed.
+	enum GLPrimitive primitive;
+
+	RGLVertexAttribMask fallback_attributes; // which attributes NOT to source from buffers.
+	u8 source_count; // how many sources we have.
+	struct {
+		RGL_HANDLE(RGLBuffer)        buffer;
+		RGL_HANDLE(RGLVertexBinding) binding;
+	} sources[RGL_MAX_VERTEX_ATTRIBS];
+
+	struct RGL_fv4 fallbacks[RGL_MAX_VERTEX_ATTRIBS];
+};
+
+void rgl_new_vertex_fetches(
+	u32                             count,
+	RGL_HANDLE(RGLVertexFetch)      handles[],
+	struct RGLVertexFetchDesc const opt_init_values[]);
+void rgl_vertex_fetch_configure(
+	RGL_HANDLE(RGLVertexFetch) handle,
+	struct RGLVertexFetchDesc  value);
+void rgl_delete_vertex_fetches(
+	u32 count, RGL_HANDLE(RGLVertexFetch) const handles[]);
 
 // Draw calls
 void rgl_draw(
-	enum GLPrimitive           primitive,
-	u32                        start,
-	u32                        count);
+	u32              start,
+	u32              count);
 
 void rgl_multidraw(
-	u32                        drawCount,
-	enum GLPrimitive           primitive,
-	u32 const                  start    [],
-	u32 const                  count    []);
+	u32              drawCount,
+	enum GLPrimitive primitive,
+	u32 const        start    [],
+	u32 const        count    []);
 
 void rgl_draw_instanced(
-	u32                        instances,
-	enum GLPrimitive           primitive,
-	u32                        start,
-	u32                        count);
+	u32              instances,
+	enum GLPrimitive primitive,
+	u32              start,
+	u32              count);
 
 void rgl_multidraw_instanced(
-	u32                        instances,
-	u32                        drawCount,
-	enum GLPrimitive           primitive,
-	u32 const                  start    [],
-	u32 const                  count    []);
+	u32              instances,
+	u32              drawCount,
+	enum GLPrimitive primitive,
+	u32 const        start    [],
+	u32 const        count    []);
 
 void rgl_draw_from(
-	RGL_HANDLE(RGLVertexArray) handle,
-	enum GLPrimitive           primitive,
+	RGL_HANDLE(RGLVertexFetch) handle,
 	u32                        start,
 	u32                        count);
 
 void rgl_multidraw_from(
-	RGL_HANDLE(RGLVertexArray) handle,
+	RGL_HANDLE(RGLVertexFetch) handle,
 	u32                        drawCount,
 	enum GLPrimitive           primitive,
 	u32 const                  start    [],
 	u32 const                  count    []);
 
 void rgl_draw_instanced_from(
-	RGL_HANDLE(RGLVertexArray) handle,
+	RGL_HANDLE(RGLVertexFetch) handle,
 	u32                        instances,
 	enum GLPrimitive           primitive,
 	u32                        start,
 	u32                        count);
 
 void rgl_multidraw_instanced_from(
-	RGL_HANDLE(RGLVertexArray) handle,
+	RGL_HANDLE(RGLVertexFetch) handle,
 	u32                        instances,
 	u32                        drawCount,
 	enum GLPrimitive           primitive,
@@ -346,7 +371,7 @@ enum RGLPipelineFieldFlags : u8 {
 struct RGLPipelineConfig {
 	enum RGLPipelineFieldFlags          bake_control;
 	RGL_HANDLE(RGLShaderProgram)        program;
-	RGL_HANDLE(RGLVertexArray)          vertex_fetch;
+	RGL_HANDLE(RGLVertexFetch)          vertex_fetch;
 	RGL_HANDLE(RGLRasteriserState)      rasteriser;
 	RGL_HANDLE(RGLBlendState)           blend_state;
 	RGL_HANDLE(RGLAlphaToCoverageState) alpha_to_coverage_state;
@@ -365,7 +390,7 @@ void rgl_use_pipeline(RGL_HANDLE(RGLPipelineState) handle);
 // Shaders
 void rgl_new_shader_programs(u32 count, RGL_HANDLE(RGLShaderProgram) handles[]);
 void rgl_delete_shader_programs(u32 count, RGL_HANDLE(RGLShaderProgram) const handles[]);
-void rgl_shader_program_compile_vertex_frament_program_from_glsl(
+void rgl_shader_program_compile_vertex_fragment_program_from_glsl(
 	RGL_HANDLE(RGLShaderProgram) handle,
 	char const vertex_shader  [], u32 vertex_length,
 	char const fragment_shader[], u32 fragment_length,

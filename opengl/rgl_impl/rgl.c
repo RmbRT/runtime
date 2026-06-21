@@ -23,7 +23,7 @@ void rgl_new_shader_programs(u32 count, RGL_HANDLE(RGLShaderProgram) handles[])
 	handle_pool_alloc(&shader_programs, count, (void**)handles);
 }
 
-void rgl_shader_program_compile_vertex_frament_program_from_glsl(
+void rgl_shader_program_compile_vertex_fragment_program_from_glsl(
 	RGL_HANDLE(RGLShaderProgram) handle,
 	char const vertex_shader  [], u32 vertex_length,
 	char const fragment_shader[], u32 fragment_length,
@@ -446,9 +446,9 @@ static void enact_alpha_state(struct RGLPipelineConfig * to)
 		to->blend_state.ptr,     to->alpha_to_coverage_state.ptr);
 }
 
-static void enact_vertex_fetch(RGL_HANDLE(RGLVertexArray) array) {
+static void enact_vertex_fetch(RGL_HANDLE(RGLVertexFetch) array) {
 	void rgl_internal_vertex_array_enact_layout(
-		RGL_HANDLE(RGLVertexArray) handle,
+		RGL_HANDLE(RGLVertexFetch) handle,
 		bool official,
 		bool refresh);
 	rgl_internal_vertex_array_enact_layout(array, true, false);
@@ -524,6 +524,7 @@ static void enact_pipeline_config(struct RGLPipelineConfig * to)
 void rgl_use_pipeline(RGL_HANDLE(RGLPipelineState) handle)
 {
 	if(RGL_IS_NULL(handle)) panic("pipeline is NULL");
+	if(handle.ptr == current_pipeline.ptr) return;
 
 	enact_pipeline_config(&handle.ptr->cfg);
 	current_pipeline = handle;

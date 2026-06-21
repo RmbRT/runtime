@@ -19,12 +19,65 @@ static enum GLTexture tempEvictionBinding;
 
 static struct HandlePool textures = HP_INIT(struct RGLTexture);
 
+static void rgl_active_texture(u8 i)
+{
+	if(active_texture_slot != i)
+	{
+		active_texture_slot = i;
+		logint("glActiveTexture.slot", i);
+		glActiveTexture(GL_TEXTURE0+i);
+	}
+}
+
+
+void rgl_texture_sanity_check()
+{
+	IMPORT GLenum glGetActiveTexture();
+	IMPORT i32 glGetCurrentTexture2D();
+	return;
+
+	u32 queried_active_texture = glGetActiveTexture() - GL_TEXTURE0;
+	if(queried_active_texture != active_texture_slot)
+	{
+		logint("active_texture_slot.tracked", active_texture_slot);
+		logint("                   .real", queried_active_texture);
+		panic("Texture slot tracking failed");
+	}
+
+	for(u64 slot_iter = used_texture_slots; slot_iter;)
+	{
+		u64 i = _First1PosU64(slot_iter);
+		slot_iter &= ~_Flag64(i);
+
+		if(RGL_IS_NULL(texture_slots[i]))
+			panic("texture slot marked as used, but has no texture tracked");
+
+		glActiveTexture(GL_TEXTURE0 + i);
+		i32 queried_binding = glGetCurrentTexture2D();
+		if(queried_binding == -1)
+			panic("currently bound texture is unknown");
+		if((u32)queried_binding != texture_slots[i].ptr->id)
+		{
+			logint("rgl_texture_sanity_check.i", i);
+			logint("                        .tracking", texture_slots[i].ptr->id);
+			logint("                        .real", queried_binding);
+			if(!queried_binding)
+				panic("no texture is bound to slot, but we think there is one");
+			else
+				panic("a different texture is bound to the slot than tracking indicated");
+		}
+	}
+
+	glActiveTexture(GL_TEXTURE0 + active_texture_slot);
+}
 
 void rgl_internal_bind_texture_temporarily(
 	enum GLTexture binding,
 	struct RGLTexture * texture)
 {
 	if(has_temp_texture) panic("a temporary texture already exists");
+
+	rgl_texture_sanity_check();
 
 	has_temp_texture = true;
 
@@ -35,7 +88,9 @@ void rgl_internal_bind_texture_temporarily(
 		// NOTE: we intentionally do not mark this slot as used.
 		active_texture_slot = free_slot;
 		glActiveTexture(GL_TEXTURE0 + free_slot);
+		texture_slots[free_slot].ptr = texture;
 		glBindTexture(binding, texture->id);
+		rgl_texture_sanity_check();
 		return;
 	}
 
@@ -56,9 +111,13 @@ void rgl_internal_unbind_temporary_texture()
 
 	if(tempEvictionSlot != active_texture_slot) panic("this should never happen");
 
+	rgl_texture_sanity_check();
+
 	texture_slots[tempEvictionSlot] = tempEvictedTexture;
 	glBindTexture(tempEvictionBinding, tempEvictedTexture.ptr->id);
 	tempEvictedTexture = RGL_NULL(RGLTexture);
+
+	rgl_texture_sanity_check();
 }
 
 u8 rgl_internal_bind_texture(
@@ -69,13 +128,15 @@ u8 rgl_internal_bind_texture(
 	// If we already have the texture bound somewhere, activate that unit.
 	if(texture->bindings)
 	{
-		u8 slot = _PopcountU64(texture->bindings-1);
+		rgl_texture_sanity_check();
+		u8 slot = _First1PosU64(texture->bindings-1);
 		if(active_texture_slot != slot)
 		{
 			active_texture_slot = slot;
 			logint("glActiveTexture", slot);
 			glActiveTexture(GL_TEXTURE0 + slot);
 		}
+		rgl_texture_sanity_check();
 		return slot;
 	}
 
@@ -103,6 +164,7 @@ u8 rgl_internal_bind_texture(
 	glActiveTexture(GL_TEXTURE0 + first_unused_slot);
 	glBindTexture(texture->config.type, texture->id);
 
+	rgl_texture_sanity_check();
 	return first_unused_slot;
 }
 
@@ -169,7 +231,7 @@ void rgl_texture_upload(
 	void const * const mip_pixels[])
 {
 	struct RGLTexture * tex = texture.ptr;
-	if(!tex->id) panic("this hsould never happen");
+	if(!tex->id) panic("this should never happen");
 
 	GLenum target = GL_TEXTURE_2D;
 
@@ -179,8 +241,12 @@ void rgl_texture_upload(
 	//tex->config.max_mipmap_levels = mip_levels;
 
 	rgl_internal_bind_texture_temporarily(target, tex);
-	glTexParameteri(target, GL_TEXTURE_BASE_LEVEL, 0);
-	glTexParameteri(target, GL_TEXTURE_MAX_LEVEL, mip_levels-1);
+
+	if(WEBGL_IS_V2())
+	{
+		glTexParameteri(target, GL_TEXTURE_BASE_LEVEL, 0);
+		glTexParameteri(target, GL_TEXTURE_MAX_LEVEL, mip_levels-1);
+	}
 
 	for(unsigned i = 0; i < mip_levels; i++)
 		glTexImage2D(

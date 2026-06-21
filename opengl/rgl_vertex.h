@@ -21,6 +21,10 @@ struct RGL_fv2 { float x, y; };
 struct RGL_fv3 { float x, y, z; };
 struct RGL_fv4 { float x, y, z, w; };
 
+typedef u16 RGLVertexAttribMask;
+typedef u8  RGLVertexAttribLoc;
+enum { RGL_MAX_VERTEX_ATTRIBS = 16 };
+
 
 // Up to 64 vertex formats, currently using 42.
 enum RGLVertexType : u8 {
@@ -69,18 +73,18 @@ enum RGLVertexType : u8 {
 	RGL_VXT_F3,
 	RGL_VXT_F4,
 
-	RGL2_I32S,
-	RGL2_U32S,
+	RGL2_VXT_I32S,
+	RGL2_VXT_U32S,
 
-	RGL2_I2101010SR4,
-	RGL2_I2101010NR4,
-	RGL2_U2101010SR4,
-	RGL2_U2101010NR4,
+	RGL2_VXT_I2101010SR4,
+	RGL2_VXT_I2101010NR4,
+	RGL2_VXT_U2101010SR4,
+	RGL2_VXT_U2101010NR4,
 
-	RGL2_H,
-	RGL2_H2,
-	RGL2_H3,
-	RGL2_H4
+	RGL2_VXT_H,
+	RGL2_VXT_H2,
+	RGL2_VXT_H3,
+	RGL2_VXT_H4
 };
 
 typedef u8 RGL_VXT_U8S_t;
@@ -134,15 +138,15 @@ typedef struct RGL_u16v4 RGL_VXT_U16S4_t;
 typedef i32 RGL2_I32S_t;
 typedef i32 RGL2_U32S_t;
 
-typedef u32 RGL2_I2101010SR4_t;
-typedef u32 RGL2_I2101010NR4_t;
-typedef u32 RGL2_U2101010SR4_t;
-typedef u32 RGL2_U2101010NR4_t;
+typedef u32 RGL2_VXT_I2101010SR4_t;
+typedef u32 RGL2_VXT_I2101010NR4_t;
+typedef u32 RGL2_VXT_U2101010SR4_t;
+typedef u32 RGL2_VXT_U2101010NR4_t;
 
-typedef u16 RGL2_H_t;
-typedef struct RGL_u16v2 RGL2_H2_t;
-typedef struct RGL_u16v3 RGL2_H3_t;
-typedef struct RGL_u16v4 RGL2_H4_t;
+typedef u16 RGL2_VXT_H_t;
+typedef struct RGL_u16v2 RGL2_VXT_H2_t;
+typedef struct RGL_u16v3 RGL2_VXT_H3_t;
+typedef struct RGL_u16v4 RGL2_VXT_H4_t;
 
 #define VERTEX_DATA_TYPE(enum) enum##_t
 #define VERTEX_DATA_SIZE(enum) sizeof(enum##_t)
@@ -157,42 +161,53 @@ enum RGL_VXT_FLAGS: u64 {
 		((u64)1 << RGL_VXT_U16N2) |
 		((u64)1 << RGL_VXT_U16N3) |
 		((u64)1 << RGL_VXT_U16N4) |
-		((u64)1 << RGL2_I2101010NR4) |
-		((u64)1 << RGL2_U2101010NR4)
+		((u64)1 << RGL2_VXT_I2101010NR4) |
+		((u64)1 << RGL2_VXT_U2101010NR4)
 };
 
 
+
+#pragma pack(push, 1)
 struct RGLVertexAttribLayoutDesc {
 	enum RGLVertexType type;
-	u8 stride;
-	u32 instanceDivisor;
-	u64 start;
+	u8                 stride;
+	u32                start;
+};
+#pragma pack(pop)
+
+struct RGLVertexLayoutDesc {
+	u8 field_count;
+	// up to field_count, the rest is ignored.
+	struct RGLVertexAttribLayoutDesc fields[RGL_MAX_VERTEX_ATTRIBS];
 };
 
-struct RGLVertexAttribPointer {
-	RGL_HANDLE(RGLBuffer)             buffer; // if null, uses fallback value.
-		union {
-	RGL_HANDLE(RGLVertexAttribLayout) layout;
-	struct RGL_fv4                    fallback;
-		};
+// Binding: which fields of a buffer's vertex belong to which shader attribute.
+struct RGLVertexBindingDesc {
+	// which fields of the buffer to use.
+	RGLVertexAttribMask used_fields;
+	// which locations to bind them to.
+	RGLVertexAttribLoc  packed_locations[RGL_MAX_VERTEX_ATTRIBS];
 };
 
 void rgl_vertex_describe(
 	u8 attrCount,
-	enum RGLVertexType const types[],
+	enum RGLVertexType         const types[],
+	u8                         const offsets[],
+	u8                               size,
 	struct RGLVertexAttribLayoutDesc desc[]);
 // Returns the shader attr mask.
-u64 rgl_vertex_link_locations(
+void rgl_vertex_link_locations(
 	u8 shaderAttrCount,
 	u8 const attr_ids[],
-	u32 links[],
+	struct RGLVertexBindingDesc * desc,
 	u32 const locations[]);
 
 #define RGL_VERTEX_DESCRIBE(vertex, desc) \
-	rgl_vertex_describe(ATTR_COUNT(vertex), RGL_VERTEX_TYPES(vertex), desc)
+	rgl_vertex_describe(ATTR_COUNT(vertex), RGL_VERTEX_TYPES(vertex), vertex##AttrOffsets, sizeof(struct vertex), desc)
 #define RGL_VERTEX_LINK_LOCATIONS(vertex, shader, links) \
 	rgl_vertex_link_locations(ATTR_COUNT(vertex), ATTR_IDS(vertex), links, ATTR_LOCS(shader).array)
-
+#if 0
+// Sets up the vertex pointers for a shader.
 static inline void rgl_vertex_configure_pointers(
 	u64                                     shaderAttrMask,
 	struct RGLVertexAttribPointer           ptrs[/*shader*/],
@@ -216,4 +231,5 @@ static inline void rgl_vertex_configure_pointers(
 		};
 	}
 }
+#endif
 #endif

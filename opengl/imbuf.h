@@ -3,15 +3,17 @@
 
 #include <heap/heap.h>
 #include <rgl.h>
+#include <env.h>
 
 struct DrawBuffer {
 	char * base;
 	char * tip;
 	char * end;
 	unsigned alignment;
+	enum GLPrimitive primitive;
 };
 
-#define DB_INIT(vertex_type) { .base = NULL, .tip = NULL, .end = NULL, .alignment = alignof(vertex_type) }
+#define DB_INIT(vertex_type, primitive_type) { .base = NULL, .tip = NULL, .end = NULL, .alignment = alignof(vertex_type), .primitive = primitive_type }
 
 static inline void * db_append(
 	struct DrawBuffer * this,
@@ -53,6 +55,11 @@ static inline void db_reset(
 	this->tip = this->base;
 }
 
+static inline void db_assert_empty(struct DrawBuffer * this)
+{
+	if(this->tip != this->base) panic("draw buffer not empty!");
+}
+
 static inline void db_data(
 	struct DrawBuffer const * this,
 	RGL_HANDLE(RGLBuffer) buffer)
@@ -61,6 +68,7 @@ static inline void db_data(
 		buffer,
 		this->tip - this->base,
 		this->base,
+		this->primitive,
 		GL_STREAM_DRAW);
 }
 static inline void db_data_explicit(
@@ -72,6 +80,7 @@ static inline void db_data_explicit(
 		buffer,
 		this->tip - this->base,
 		this->base,
+		this->primitive,
 		usage);
 }
 

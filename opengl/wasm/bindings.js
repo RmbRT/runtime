@@ -61,6 +61,8 @@ const extensions = {
 		const isWebGL2 = gl instanceof WebGL2RenderingContext;
 		const isWebGL2Bug = isWebGL2 && !UNIFORMFV_PERF_BUG;
 
+		sys["WEBGL_IS_V2"] = function() { return isWebGL2; };
+
 		// pass through WebGL calls for linking.
 		const calls = [
 			"activeTexture",
@@ -435,6 +437,15 @@ const extensions = {
 			glBindTexture(target, textures[handle]);
 		};
 
+		sys["glGetCurrentTexture2D"] = function() {
+			let tex = gl.getParameter(gl.TEXTURE_BINDING_2D);
+
+			return textures.indexOf(tex);
+		};
+		sys["glGetActiveTexture"] = function() {
+			return gl.getParameter(gl.ACTIVE_TEXTURE);
+		};
+
 		for(let type of ["f", "i"])
 		{
 			const glUniform1 = gl["uniform1"+type].bind(gl);
@@ -566,7 +577,9 @@ const extensions = {
 		}
 
 		this.rendering = true;
-		this.clean = this.on_frame(c.width, c.height, dt_ms * 1000 | 0); // dt_us
+		// make sure to not overwrite requests to repaint that were issued during rendering.
+		this.clean = true;
+		this.clean &= this.on_frame(c.width, c.height, dt_ms * 1000 | 0); // dt_us
 		this.rendering = false;
 
 

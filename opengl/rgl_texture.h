@@ -20,4 +20,6 @@ struct RGLTextureParams {
 	//u8                   max_mipmap_levels;
 };
 
+void rgl_texture_sanity_check();
+
 #endif
