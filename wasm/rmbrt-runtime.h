@@ -43,6 +43,11 @@ static inline i64 _AbsI64(i64 x) { return (x < 0) ? -x : x; }
 static inline u16 _AbsU16(i16 x) { return (x < 0) ? -x : x; }
 static inline u32 _AbsU32(i32 x) { return (x < 0) ? -x : x; }
 static inline u64 _AbsU64(i64 x) { return (x < 0) ? -x : x; }
+static inline u32 _MinU32(u32 x, u32 y) { return (x < y) ? x : y; }
+static inline u32 _MaxU32(u32 x, u32 y) { return (x > y) ? x : y; }
+static inline u8  _CtzU32(u32 x) { return __builtin_ctz(x); }
+static inline u8  _ClzU32(u32 x) { return __builtin_clz(x); }
+
 static inline u64 _Mask(bool x) { return -x; }
 static inline i16 _OptI16(bool x, i16 y) { return x * y; }
 static inline i32 _OptI32(bool x, i32 y) { return x * y; }
@@ -59,6 +64,7 @@ static inline u8 _PopcountBeforeU64(u64 x, u8 i) {
 	return _PopcountU64(x & (((u64)1<<i)-1));
 }
 static inline u64 _Flag64(u64 i) { return (u64)1 << i; }
+static inline u32 _Flag(u32 i) { return (u32)1 << i; }
 
 #ifndef CACHELINE
 /// Cacheline size. 64 on almost all devices. Overwrite with -DCACHELINE=...
