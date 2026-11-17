@@ -10,15 +10,20 @@ struct DrawBuffer {
 	char * tip;
 	char * end;
 	unsigned alignment;
+	u32 count;
 	enum GLPrimitive primitive;
+	u8 size;
 };
 
-#define DB_INIT(vertex_type, primitive_type) { .base = NULL, .tip = NULL, .end = NULL, .alignment = alignof(vertex_type), .primitive = primitive_type }
+#define DB_INIT(vertex_type, primitive_type) { .base = NULL, .tip = NULL, .end = NULL, .alignment = alignof(vertex_type), .primitive = primitive_type, .size = sizeof(vertex_type), .count = 0 }
 
 static inline void * db_append(
 	struct DrawBuffer * this,
-	unsigned size)
+	unsigned count)
 {
+	this->count += count;
+	u32 size = this->size * count;
+
 	if(!this->base)
 	{
 		unsigned size = 4096;
@@ -53,6 +58,7 @@ static inline void db_reset(
 	struct DrawBuffer * this)
 {
 	this->tip = this->base;
+	this->count = 0;
 }
 
 static inline void db_assert_empty(struct DrawBuffer * this)
@@ -84,11 +90,18 @@ static inline void db_data_explicit(
 		usage);
 }
 
+void db_flush_and_draw(
+	struct DrawBuffer * this,
+	RGL_HANDLE(RGLBuffer) buffer);
+
+void db_flush_and_draw_from(
+	struct DrawBuffer * this,
+	RGL_HANDLE(RGLBuffer) buffer,
+	RGL_HANDLE(RGLVertexFetch) fetch);
+
 #define DB_APPENDC(buffer, vtype, count) \
-	((struct { vtype v[count]; } *) db_append(buffer, sizeof(vtype) * count))
+	((struct { vtype v[count]; } *) db_append(buffer, count))
 #define DB_APPEND(buffer, vtype, count) \
-	((vtype *) db_append(buffer, sizeof(vtype) * count))
-#define DB_COUNT(buffer, vtype) \
-	(((buffer)->tip - (buffer)->base) / sizeof(vtype))
+	((vtype *) db_append(buffer, count))
 
 #endif
